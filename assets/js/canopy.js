@@ -110,8 +110,9 @@ joystick.onpointermove=moveStick;
 joystick.onpointerup=joystick.onpointercancel=joystick.onlostpointercapture=e=>{if(e.pointerId===stickPointer)clearStick()};
 window.addEventListener('blur',clearStick);
 function burst(x,y,col,n=12){for(let i=0;i<n;i++)dust.push({x,y,vx:Math.random()*9-4.5,vy:Math.random()*-7,ttl:25,col})}
+function haptic(pattern){if(typeof navigator.vibrate==='function'){try{navigator.vibrate(pattern)}catch(_){}}}
 function hit(fall=false){
- if(p.inv<=0||fall){p.hp--;p.inv=95;burst(p.x,p.y-22,orange);fx('blast',.65,0,.78)}
+ if(p.inv<=0||fall){p.hp--;p.inv=95;haptic([45,30,45]);burst(p.x,p.y-22,orange);fx('blast',.65,0,.78)}
  if(fall){[p.x,p.y]=checkpoint;p.v=0;p.ground=6;p.roll=0;cam=Math.min(4320,Math.max(0,p.x-240))}
  if(p.hp<=0)finishGame('lost')
 }
@@ -121,7 +122,7 @@ function step(){
  const dx=+held('ArrowRight','KeyD')-held('ArrowLeft','KeyA');p.moving=dx;
  if(dx)p.dir=dx;
  p.x=Math.min(5190,Math.max(22,p.x+dx*(held('ArrowDown')&&p.ground===6?1.45:4.25)));
- if(jump-->0&&p.ground>0){p.v=-14.8;p.ground=0;p.roll=1;fx('leap',.4)}
+ if(jump-->0&&p.ground>0){p.v=-14.8;p.ground=0;p.roll=1;haptic(20);fx('leap',.4)}
  let prev=p.y;p.y+=p.v+=.68;p.ground--;
  for(const [x,y,w] of land)if(p.v>=0&&prev<=y&&p.y>=y&&p.x>x-9&&p.x<x+w+9){
   if(p.v>5)fx('land',.48);
@@ -137,7 +138,7 @@ function step(){
  if(dx&&p.ground===6&&t%14===0)fx('land',.15,0,1.35);
  const up=!p.crouch&&held('ArrowUp');
  if(held('KeyX')&&p.cd<=0){
-  p.cd=9;fx('shot'+Math.floor(Math.random()*3),.53,p.dir*.14);
+  p.cd=9;haptic(10);fx('shot'+Math.floor(Math.random()*3),.53,p.dir*.14);
   bolts.push({x:p.x+p.dir*15,y:p.y-(p.crouch?37:p.moving?54:61),vx:up?(dx*8):p.dir*11,vy:up?(dx?-8:-11):0,good:true})
  }
  for(const f of foes){
