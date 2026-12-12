@@ -72,7 +72,7 @@ el('sound').onclick=e=>{
 function start(){
  cam=t=score=jump=0;mode='ready';stopPreview();keys.clear();checkpoint=[90,389];p={x:90,y:389,v:0,hp:6,dir:1,inv:0,ground:6,cd:0};
  foes=[ [500,252],[795,327],[1010,190],[1250,348],[1530,235],[1830,305],[2000,192],[2280,330],[2480,230],[2700,344],[2950,298],[3200,202],[3570,242],[3950,318],[4170,206],[4460,342] ].map(([x,y],i)=>({x,y,base:y,hp:2,cd:85+i%4*20}));
- boss={x:5040,y:275,hp:32,cd:80,big:true};foes.push(boss);bolts=[];dust=[];cells=[[935,202],[1410,228],[2340,231],[3060,195],[3540,245],[4050,201],[4560,235]];
+ boss={x:5040,y:245,hp:64,cd:100,big:true};foes.push(boss);for(const [x,y] of [[410,389],[980,361],[1500,390],[1940,345],[2600,380],[3170,348],[4060,358]])foes.push({x,y:y+18,base:y,hp:5,cd:90,tank:true,rise:0});bolts=[];dust=[];cells=[[935,202],[1410,228],[2340,231],[3060,195],[3540,245],[4050,201],[4560,235]];
  el('pause').textContent='Pause';el('note').textContent='Cross the river gorge and disable the sentinel. Collect gold cells to restore health.'
 }
 function pause(){if(mode==='run'||mode==='paused'){mode=mode==='run'?'paused':'run';keys.clear();stopPreview();el('pause').textContent=mode==='paused'?'Resume':'Pause'}}
@@ -143,17 +143,35 @@ function step(){
  }
  for(const f of foes){
   if(f.hp<=0||f.x>cam+985||f.x<cam-50)continue;
-  f.y=f.big?305+48*sin(t*.025):f.base+15*sin(t*.049+f.x);
+  if(f.tank){
+   const active=abs(f.x-p.x)<490;
+   f.rise=Math.max(0,Math.min(1,f.rise+(active?.035:-.045)));
+   f.y=f.base+22-54*f.rise;
+   if(f.rise<.85)continue;
+  }else if(f.big){
+   f.y=228+38*sin(t*.023);
+   f.x=4980+65*sin(t*.015);
+  }else f.y=f.base+15*sin(t*.049+f.x);
   let a=Math.atan2(p.y-60-f.y,p.x-f.x);
-  if(--f.cd<=0){fx('enemy',f.big?.55:.24,(f.x-p.x)/550,f.big?.62:1);f.cd=f.big?75:156;for(let i=f.big?-1:0;i<=(f.big?1:0);i++)bolts.push({x:f.x,y:f.y,vx:3.3*cos(a+i*.24),vy:3.3*sin(a+i*.24)})}
-  if(abs(f.x-p.x)<(f.big?62:29)&&abs(f.y-p.y+halfHeight)<halfHeight+(f.big?46:13))hit()
+  if(--f.cd<=0){
+   fx('enemy',f.big?.75:f.tank?.45:.24,(f.x-p.x)/550,f.big?.48:1);
+   const rage=f.big&&f.hp<=32;
+   f.cd=f.big?(rage?58:90):f.tank?105:156;
+   const spread=f.big?(rage?3:2):0;
+   for(let i=-spread;i<=spread;i++){
+    const angle=a+i*.19,speed=f.big?4.3:f.tank?5:3.3;
+    bolts.push({x:f.x+(f.big?-96:f.tank?-24:0),y:f.y+(f.big?46:0),vx:speed*cos(angle),vy:speed*sin(angle),heavy:f.big||f.tank})
+   }
+   if(rage)for(let i=0;i<3;i++)bolts.push({x:f.x-100,y:371-i*23,vx:-5.5,vy:0,heavy:true});
+  }
+  if(abs(f.x-p.x)<(f.big?100:f.tank?34:29)&&abs(f.y-p.y+halfHeight)<halfHeight+(f.big?105:f.tank?23:13))hit()
  }
  for(const b of bolts){
   b.x+=b.vx;b.y+=b.vy;
   if(b.good){
-   for(const f of foes)if(f.hp>0&&f.x<cam+960&&abs(f.x-b.x)<(f.big?58:25)&&abs(f.y-b.y)<(f.big?60:21)){
+   for(const f of foes)if(f.hp>0&&(!f.tank||f.rise>=.85)&&f.x<cam+960&&abs(f.x-b.x)<(f.big?112:f.tank?36:25)&&abs(f.y-b.y)<(f.big?116:f.tank?27:21)){
     fx('spark',.27,(f.x-p.x)/550);b.dead=true;f.flash=4;burst(b.x,b.y,gold,4);
-    if(--f.hp===0){score+=f.big?1000:100;burst(f.x,f.y,orange,32);fx('blast',.65,(f.x-p.x)/600);if(f.big){finishGame('win');el('note').textContent='Sentinel offline. Stage complete!'}}
+    if(--f.hp===0){score+=f.big?2000:f.tank?250:100;burst(f.x,f.y,orange,32);fx('blast',.65,(f.x-p.x)/600);if(f.big){finishGame('win');el('note').textContent='Sentinel offline. Stage complete!'}}
     break
    }
   }else if(abs(b.x-p.x)<15&&abs(b.y-p.y+halfHeight)<halfHeight){hit();b.dead=true}
@@ -209,11 +227,53 @@ function runner(){
  if(p.cd>6){c.globalCompositeOperation='lighter';glow(n?30:19,top+(n===5?22:n?29:22),22,'#ffbe41');circle(n?30:19,top+(n===5?22:n?29:22),3,'white')}
  c.restore()
 }
+// Original vector artwork: armored siege titan and retractable ground turret.
+function drawTitan(f){
+ const red=f.hp<=32?'#ff3b18':'#ff9b39';
+ c.shadowColor='#ff3515';c.shadowBlur=f.cd<25?22:5;
+ for(const side of [-1,1]){
+  c.save();c.scale(side,1);
+  shape('#11191b',35,-85,99,-132,135,-99,121,-34,146,15,113,83,75,68,63,-24);
+  shape('#56605a',40,-78,97,-119,121,-98,106,-44,73,-20);
+  shape('#292f31',76,-15,133,6,116,72,88,65);
+  for(let i=0;i<4;i++)box(83+i*7,-76+i*7,5,25,'#080e10');
+  shape('#b04d24',104,-116,115,-109,93,-63,83,-67);
+  box(93,34,35,14,'#090d11');box(104,38,32,6,red);
+  shape('#353c3b',58,64,91,81,82,123,58,132,39,99);
+  c.restore();
+ }
+ shape('#14191e',-70,-95,-42,-124,42,-124,70,-95,92,-18,64,91,0,117,-64,91,-92,-18);
+ shape('#59605b',-64,-88,-39,-110,39,-110,64,-88,73,-31,0,-6,-73,-31);
+ shape('#090d11',-55,-77,55,-77,43,-41,0,-25,-43,-41);
+ shape(red,-48,-69,-9,-64,-15,-53,-43,-55);
+ shape(red,48,-69,9,-64,15,-53,43,-55);
+ shape('#333b3c',-66,-24,0,1,66,-24,56,59,0,88,-56,59);
+ glow(0,28,f.cd<25?54:35,red);
+ circle(0,28,24,'#100e10');circle(0,28,17,red);circle(0,28,8,'#fff0bb');
+ for(let i=-2;i<=2;i++)shape('#74776a',i*15-5,-35,i*15+5,-35,i*15,-17);
+ c.shadowBlur=0;
+ if(f.hp<=32){for(let i=0;i<4;i++)glow(-52+i*34,80+sin(t*.3+i)*9,16,'#ff420d')}
+}
+function drawTank(f){
+ c.save();c.scale(f.x<p.x?-1:1,1);
+ // Clip the rising machine at the ground so it visibly emerges from its hatch.
+ c.beginPath();c.rect(-65,-100,130,Math.max(0,f.base-f.y+100));c.clip();
+ const steel=gradient(-27,50,'#768578','#343f36','#161d19');
+ box(-40,8,80,21,'#111a17');
+ for(let i=0;i<6;i++){circle(-30+i*12,18,8,'#3b4840');circle(-30+i*12,18,3,'#9c9e80')}
+ shape(steel,-38,7,-29,-14,25,-14,39,7,32,14,-32,14);
+ shape('#253128',-25,-14,-16,-28,15,-28,25,-14);
+ box(-52,-21,39,10,'#121c18');box(-56,-23,10,14,'#67766a');
+ box(-11,-23,18,4,'#ffb53e');glow(-10,-21,f.cd<22?19:9,'#ff651d');
+ for(let i=0;i<3;i++)box(13+i*6,-8,3,10,'#17221b');
+ c.restore();
+}
 function drone(f){
  c.save();c.translate(f.x,f.y);
- if(f.x<p.x)c.scale(-1,1);
+ if(f.x<p.x&&!f.tank)c.scale(-1,1);
  c.filter="brightness(1.28)";if(f.flash>0){c.filter='brightness(2.6)';f.flash--}
- if(f.big)c.drawImage(art.drone,890,0,884,800,-85,-78,170,154);
+ if(f.big){drawTitan(f);c.restore();return}
+ else if(f.tank){drawTank(f);c.restore();return}
  else c.drawImage(art.drone,0,180,875,440,-39,-21,78,40);
  c.filter='none';c.globalCompositeOperation='lighter';
  glow(f.big?-28:-10,f.big?-9:4,f.cd<24?26:12,'#ff3515');
@@ -230,8 +290,8 @@ function render(){
  runner();
  c.save();c.globalCompositeOperation='lighter';
  for(const b of bolts){
-  glow(b.x,b.y,b.good?11:17,b.good?'#ffe694':'#ff3104');
-  c.strokeStyle=b.good?'#fff3ba':'#ff8250';c.lineWidth=b.good?2:4;
+  glow(b.x,b.y,b.good?11:b.heavy?24:17,b.good?'#ffe694':'#ff3104');
+  c.strokeStyle=b.good?'#fff3ba':'#ff8250';c.lineWidth=b.good?2:b.heavy?6:4;
   c.beginPath();c.moveTo(b.x,b.y);c.lineTo(b.x-b.vx*1.8,b.y-b.vy*1.8);c.stroke()
  }
  for(const d of dust)circle(d.x,d.y,d.ttl*.09,d.col);
@@ -248,7 +308,7 @@ function render(){
  for(let i=0;i<6;i++)box(24+i*25,43,22,5,i<p.hp?'#ffb249':'#3b4541');
  box(350,28,260,3,'#ffffff50');box(350,28,260*Math.min(p.x/5040,1),3,'#ffb249');
  label(String(score).padStart(6,'0'),936,38,20,'white','right');
- if(cam>3890){box(313,65,334,27,'#111813df');label('SENTINEL',323,84,14);box(410,74,225*boss.hp/32,10,orange)}
+ if(cam>3890){box(313,65,334,27,'#111813df');label('TITAN',323,84,14);box(410,74,225*boss.hp/64,10,boss.hp<=32?'#ff3218':orange)}
  if(mode==='ready'){box(318,420,324,36,'#07110edb');label('MOVE, JUMP OR FIRE TO START   ›',480,443,14,'#fff6dc','center')}
  if(['paused','win','lost'].includes(mode)){box(0,0,960,480,'#041426bb');label({win:'STAGE CLEAR',lost:'SIGNAL LOST',paused:'PAUSED'}[mode],480,239,48,'#fffbd9','center');label(mode==='paused'?'P  /  RESUME':'ENTER  /  RESTART',480,285,18,mint,'center')}
 }
