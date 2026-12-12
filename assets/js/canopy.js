@@ -416,11 +416,98 @@ function glow(x,y,r,col){
  g.addColorStop(0,col);g.addColorStop(1,'transparent');
  c.fillStyle=g;c.fillRect(x-r,y-r,r*2,r*2)
 }
+// Seamless vertical noise, stretched into turbulent ribbons of water.
+// Build once so each frame only needs a few scrolling texture draws.
+function fallingWater(){
+ const tile=document.createElement('canvas');
+ tile.width=128;tile.height=512;
+ const g=tile.getContext('2d'),pixels=g.createImageData(128,512);
+ const grid=Float32Array.from({length:128*128},(_,i)=>sin(i*38.17+sin(i*6.72)*74));
+ function noise(x,y,period){
+  const ix=Math.floor(x),iy=Math.floor(y),u=x-ix,v=y-iy;
+  const row=j=>grid[j*128+(ix&127)]*(1-u)+grid[j*128+((ix+1)&127)]*u;
+  return row(iy%period)*(1-v)+row((iy+1)%period)*v
+ }
+ for(let y=0;y<512;y++)for(let x=0;x<128;x++){
+  const bend=5*noise(x/24,y/64,8)+1.7*noise(x/10,y/16,32);
+  const a=x+bend;
+  const flow=.55*noise(a/9,y/64,8)+.34*noise(a/3,y/16,32)+.18*noise(a,y/4,128);
+  const edge=unit((1-Math.abs(x-64)/64)*3);
+  const light=flow>0?255:63;
+  pixels.data.set([light-9,light,light+11,edge*unit(abs(flow))*200],4*(y*128+x))
+ }
+ g.putImageData(pixels,0,0);return tile
+}
+const cascade=fallingWater(),waterLayer=document.createElement('canvas');
+waterLayer.width=160;waterLayer.height=436;
+function waterfall(offset){
+ if(offset>470)return;
+ c.save();c.translate(-offset,0);
+ const g=waterLayer.getContext('2d');
+ g.clearRect(0,0,160,436);
+ function stream(x,width,drift,speed,alpha){
+  g.save();g.translate(x-250,0);g.transform(1,0,drift,1,0,0);
+  g.globalAlpha=alpha;
+  const scroll=motion*speed%512;
+  g.drawImage(cascade,0,scroll-512,width,512);
+  g.drawImage(cascade,0,scroll,width,512);
+  g.restore()
+ }
+ stream(290,86,.045,2.3,.58);
+ stream(307,52,.049,3.65,.78);
+ stream(341,36,.052,2.95,.68);
+ stream(274,10,-.016,1.85,.32);
+ g.save();g.globalCompositeOperation='destination-in';
+ const fade=g.createLinearGradient(0,335,0,436);
+ fade.addColorStop(0,'#fff');fade.addColorStop(1,'transparent');
+ g.fillStyle=fade;g.fillRect(0,0,160,436);g.restore();
+ c.drawImage(waterLayer,250,0);
+ // Spray billows up and out where the water meets the gorge.
+ c.globalCompositeOperation='screen';
+ for(let i=0;i<18;i++){
+  const u=(motion*(.005+i%5*.0009)+i*.618)%1;
+  const x=350+sin(i*73)*(27+74*u),y=411-u*(44+i%6*9);
+  c.globalAlpha=.28*sin(u*Math.PI);
+  glow(x,y,22+42*u,'#dcebf1')
+ }
+ c.restore()
+}
+// Small silhouettes cross the open valley and fade into the treeline.
+const flock=[[0,0,1],[-34,-14,.84],[-52,17,.9],[-79,-22,.7],[-99,7,.77]];
+function valleyBirds(offset){
+ for(const far of [true,false]){
+  const direction=far?-1:1;
+  const distance=(motion*(far?.49:.83)+(far?60:345))%790;
+  for(let i=0;i<(far?3:flock.length);i++){
+   const [dx,dy,size]=flock[i],phase=motion*.022+i*1.7;
+   const x=(far?1090:445)+direction*(distance+dx+4*sin(phase));
+   const opacity=unit((x-487)/107)*unit((1010-x)/125);
+   if(!opacity||x-offset<-20||x-offset>980)continue;
+   const y=(far?63:114)+dy+13*sin(distance*.014)+4*sin(phase);
+   const scale=size*(far?.56:.87);
+   // Fold the wingtips on the upstroke, then hold them open for the glide.
+   const beat=motion*(.36+i*.012)+i*8;
+   const flap=unit(.45+1.6*sin(phase*.78))*sin(beat);
+   const wrist=-2-3*flap,tip=-2-7*flap,span=13-3*abs(flap);
+   c.save();c.translate(x-offset,y+.85*flap);c.scale(scale*direction,scale);
+   c.rotate(.14*sin(phase));c.globalAlpha=opacity*(far?.54:.8);c.fillStyle='#182426';
+   for(const side of [-1,1]){
+    c.save();c.scale(side,1);c.beginPath();c.moveTo(0,0);
+    c.quadraticCurveTo(4,wrist-2,span,tip);
+    c.quadraticCurveTo(7,wrist+2,1,1.6);c.closePath();c.fill();c.restore()
+   }
+   c.beginPath();c.ellipse(0,.5,3.4,1.25,-.1,0,Math.PI*2);c.fill();
+   c.restore()
+  }
+ }
+}
 function sky(){
- c.drawImage(art.bg,-cam*.105,-142,1440,720);
+ const offset=cam*.105;
+ c.drawImage(art.bg,-offset,-142,1440,720);
+ waterfall(offset);
+ valleyBirds(offset);
  box(0,0,960,480,gradient(0,480,'#0c171629','#14353118','#03191366'));
  c.save();c.globalCompositeOperation='screen';
- for(let i=0;i<6;i++)glow(300-cam*.105+i*18+sin(t*.009+i)*33,381+12*sin(t*.012+i),90,'#d8eded32');
  for(let i=0;i<80;i++){
  const x=((i*91.34+sin(i+t*.007)*36-cam*.78)%1000+1000)%1000;
  const y=85+(i*189.55)%350+sin(t*.018+i)*12;
