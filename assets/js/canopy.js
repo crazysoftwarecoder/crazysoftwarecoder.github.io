@@ -278,6 +278,44 @@ function fireCloud(x,y,r,age){
  c.globalAlpha=.64*unit(1-age/48);glow(0,0,r*1.75,'#ff570c');
  c.globalAlpha=unit(1-age/14);glow(0,0,r,'#fff5bb');c.restore()
 }
+// Keep the blast in world space at the last position of the destroyed enemy.
+function enemyBlast(f,age){
+ const tank=f.tank,life=tank?88:57;
+ if(age>=life)return;
+ c.save();c.translate(f.x,f.y);
+ if(tank){
+  c.beginPath();c.rect(-165,-220,330,220+f.base-f.y);c.clip();
+  fireCloud(-21,12,40,age*1.8);
+  fireCloud(21,16,43,(age-9)*1.8);
+  fireCloud(0,6,54,(age-5)*1.8)
+ }else{
+  c.save();c.scale(.68,.68);
+  fireCloud(0,0,51,age*2.5);c.restore()
+ }
+ // Tumbling armor and rotor fragments follow separate arcs from the sparks.
+ const sheet=tank?art.tank:art.drone;
+ for(let i=0;i<(tank?12:8);i++){
+  const a=i*2.4+f.x,v=1.6+i%5*.53;
+  const x=(age*v+8)*cos(a),y=age*((tank?-3.6:-1.25)+sin(a)*2.2+age*.11);
+  if(age>42||y>155)continue;
+  c.save();c.globalAlpha=unit((42-age)/18);
+  c.translate(x,y);c.rotate(a+age*(i%2?.24:-.17));
+  const w=(tank?8:5)+i%4*2;
+  c.beginPath();c.moveTo(-w*.5,-w*.22);c.lineTo(w*.25,-w*.36);
+  c.lineTo(w*.5,w*.12);c.lineTo(-w*.2,w*.34);c.closePath();c.clip();
+  const sx=tank?sheet.width*(.35+.23*cos(a)):340+130*cos(a);
+  const sy=tank?sheet.height*(.38+.2*sin(a)):340+50*sin(a);
+  c.drawImage(sheet,sx,sy,120,85,-w/2,-w*.36,w,w*.72);c.restore()
+ }
+ c.globalCompositeOperation='lighter';
+ c.globalAlpha=unit(1-age/11);
+ glow(0,0,tank?105:72,'#ff8619');glow(0,0,tank?54:34,'#fff9c5');
+ if(!tank&&age<18){
+  c.globalAlpha=.7*(1-age/18)**2;c.strokeStyle='#ffdc99';c.lineWidth=2;
+  c.beginPath();c.arc(0,0,8+age*3.4,0,7);c.stroke()
+ }
+ c.restore()
+}
 function drawFinale(){
  const age=t-boss.defeat,k=age-collapseAt;
  c.save();c.translate(boss.x,boss.y+Math.min(age,collapseAt)*.43);
@@ -400,7 +438,9 @@ function step(){
     if(f.hp===0){
      score+=f.big?2000:f.tank?250:100;
      if(f.big){beginFinale();return}
-     burst(f.x,f.y,orange,32);fx('blast',.65,(f.x-p.x)/600)
+     f.destroyedAt=t;
+     burst(f.x,f.y,orange,f.tank?34:17);
+     fx('blast',f.tank?.8:.57,(f.x-p.x)/600,f.tank?.72:1.25)
     }
     break
    }
@@ -761,6 +801,7 @@ function render(){
   glow(x,z,27,'#ffcb49');box(x-12,z-9,24,18,gradient(z-9,18,'#ffdb65','#a4690a'));box(x-6,z-2,12,4,dark);box(x-2,z-6,4,12,dark)
  }
  for(const f of foes)if(f.hp>0&&abs(f.x-cam-480)<600)drone(f);
+ for(const f of foes)if(f.destroyedAt&&abs(f.x-cam-480)<650)enemyBlast(f,t-f.destroyedAt);
  if(boss.defeat)drawFinale();
  runner();
  if(boss.hp>0&&boss.fire)drawFireball(boss.fire);
