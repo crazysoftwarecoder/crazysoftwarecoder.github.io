@@ -56,7 +56,7 @@ function levels(){
 }
 function mix(){
  if(!audio)return;
- const fading=mode==='run'&&boss.defeat&&t-boss.defeat>=titleAt;
+ const fading=mode==='run'&&boss.defeat&&t-boss.defeat>=boss.titleAt;
  let on=(mode==='run'&&!fading)||preview, danger=mode==='run'&&cam>3890;
  stem.forEach((b,i)=>b.gain.setTargetAtTime(on&&(i===Number(danger))?1:0,audio.currentTime,fading?.42:on?.32:.055))
 }
@@ -226,25 +226,108 @@ function sentinel(){
  }
 }
 // Keep the simulation running until the last embers fade.
-const collapseAt=68,titleAt=216,clearAt=300;
+// The first shock ring expands by 454 pixels in 42 ticks.
+const collapseAt=68,runAt=182,exitSpeed=4.25,floorY=390;
+function craterDepth(dx,age){
+ const u=unit((age-abs(dx)*.085)/21);
+ const profile=unit(1-(dx/119)**2);
+ return profile*profile*(33*(1-(1-u)**3)+6*sin(u*Math.PI))
+}
+function craterEdge(dx,age){
+ const rough=(2.8*sin(dx*.38)+1.6*sin(dx*1.34))*unit((age-abs(dx)*.085)/6);
+ return floorY+craterDepth(dx,age)+rough
+}
+function brokenGround(x,y,w,age){
+ // Cut the evolving silhouette out of the actual island, exposing the valley.
+ c.save();c.beginPath();c.rect(x-60,y-140,w+130,350);
+ c.moveTo(boss.x-122,y-85);
+ for(let d=-122;d<=122;d+=2)c.lineTo(boss.x+d,craterEdge(d,age)-10);
+ c.lineTo(boss.x+122,y-85);c.closePath();c.clip('evenodd');
+ island(x,y,w);c.restore();
+ c.save();c.translate(boss.x,0);
+ const reach=122*unit(age/12);
+ c.beginPath();
+ for(let d=-reach;d<=reach;d+=2)c.lineTo(d,craterEdge(d,age)-10);
+ for(let d=reach;d>=-reach;d-=2)c.lineTo(d,craterEdge(d,age)+10+3*sin(d));
+ c.closePath();c.clip();
+ c.drawImage(art.rock,-155,y-65,310,200);
+ box(-130,y-18,260,90,gradient(y-18,90,'#27161293','#140e0de8','#06050af0'));
+ for(let i=0;i<125;i++){
+  const d=119*sin(i*49.2),h=craterEdge(d,age)-7+i%16;
+  const r=2+i%6;
+  shape(i%3?'#392d26':'#5e4935',d-r,h,d,h-r*.65,d+r,h+1,d-2,h+3);
+  if(i%4===0)box(d,h-2,r,1,'#ed6222')
+ }
+ c.restore()
+}
+function groundImpact(age){
+ if(age<0)return;
+ c.save();c.translate(boss.x,0);
+ for(let i=0;i<36;i++){
+  const dir=i%2?1:-1,j=age-i%9;
+  if(j<0||j>56)continue;
+  const dx=dir*(i%6*8+j*(1.2+i%7*.32)),dy=j*(.15*j-3-i%6);
+  if(dy>0)continue;
+  c.save();c.translate(dx,floorY+dy);c.rotate(i+j*.15);
+  const r=2+i%6;
+  shape('#281b11',-r,0,0,-r,r,-r*.3,r*.55,r,-r*.8,r*.4);
+  shape('#bd703b',-r,0,0,-r,r,-r*.3,0,-r*.35);c.restore()
+ }
+ for(let i=0;i<14;i++){
+  const j=age-i%6;
+  if(j<0||j>86)continue;
+  const dir=i%2?1:-1,r=12+j*.68;
+  c.globalAlpha=unit(j/6)*unit((86-j)/60)*.78;
+  c.drawImage(smoke,dir*(j*1.38+i*4)-r,floorY-j*(.42+i%4*.22)-r,r*2,r*2)
+ }
+ for(let i=0;i<9;i++){
+  const d=sin(i*18)*92,u=(age+i*21)%95/95;
+  const h=craterEdge(d,age);
+  c.globalAlpha=unit(age/18)*sin(u*Math.PI)*.43;
+  const r=12+28*u;
+  c.drawImage(smoke,d+u*18-r,h-78*u-r,2*r,2*r)
+ }
+ c.globalCompositeOperation='lighter';
+ for(let d=-108;d<=108;d+=12){
+  const j=age-abs(d)*.09;
+  if(j<0)continue;
+  c.globalAlpha=(.18+.09*sin(d+t*.1)+.68*unit(1-j/74))*unit(j/4);
+  glow(d,craterEdge(d,age)-3,16+10*unit(1-j/35),'#ff4805')
+ }
+ c.globalAlpha=unit(1-age/18);glow(0,floorY,144,'#ffc06a');
+ c.restore()
+}
+
 function beginFinale(){
- boss.defeat=t;boss.fire=null;bolts=[];dust=[];keys.clear();jump=0;
+ boss.defeat=t;boss.fire=null;
+ boss.impactAt=collapseAt+Math.ceil((floorY-boss.y-collapseAt*.43-12)*42/454);
+ boss.exitX=cam+960+48;
+ boss.titleAt=runAt+Math.ceil((boss.exitX-p.x)/exitSpeed)+18;
+ bolts=[];dust=[];keys.clear();jump=0;
  p.inv=0;p.cd=0;p.moving=0;p.crouch=false;
  fx('blast',.78,.32,1.2);
  el('note').textContent='The Warden is collapsing.'
 }
 function advanceFinale(){
  const age=t-boss.defeat;
- if(p.y<390||p.v<0){
-  p.y=Math.min(390,p.y+(p.v+=.68));
-  if(p.y>=390){p.v=0;p.ground=6;p.flip=null}
+ if(age===boss.impactAt){fx('blast',.88,.28,.39);haptic(110)}
+ if(age>=runAt&&p.x<boss.exitX){
+  p.dir=1;p.moving=1;p.x=Math.min(boss.exitX,p.x+exitSpeed);
+  if((age-runAt)%14===0)fx('land',.23,(p.x-cam-480)/600,1.3)
+ }
+ const ground=floorY+craterDepth(p.x-boss.x,age-boss.impactAt);
+ if(p.ground===6||p.y+(p.v+=.68)>=ground){
+  p.y=ground;p.v=0;p.ground=6;p.flip=null
+ }else p.y+=p.v;
+ if(p.x>=boss.exitX&&!boss.exited){
+  boss.exited=true;el('note').textContent='The Warden is down.'
  }
  if(age===15||age===32)fx('blast',.65,age===15?.6:.15,age===15?1.45:.94);
  if(age===collapseAt){fx('blast',1,.33,.55);haptic([85,30,140])}
  if(age===collapseAt+23)fx('blast',.6,.07,.85);
  if(age===collapseAt+43||age===collapseAt+64)fx('blast',.46,.35,.63);
- if(age===titleAt){mix();fx('cell',.6,0,.75)}
- if(age>=clearAt){
+ if(age===boss.titleAt){mix();fx('cell',.6,0,.75)}
+ if(age>=boss.titleAt+84){
   el('note').textContent='ALL the Slayed Demons ARE BELONGS TO US';
   finishGame('win')
  }
@@ -375,7 +458,7 @@ function drawFinale(){
   for(let i=0;i<130;i++){
    const j=k-i%86;
    if(j<0)continue;
-   c.globalAlpha=unit(j/20)*unit((clearAt-age)/68)*(.63+.36*sin(i+j*.18));
+   c.globalAlpha=unit(j/20)*unit((300-age)/68)*(.63+.36*sin(i+j*.18));
    const x=sin(i*9)*(80+j*.83)+19*cos(j*.05+i),y=105-j*(.68+i%9*.21);
    glow(x,y,4+i%5,'#ff5509');circle(x,y,1+i%2,'#ffce55')
   }
@@ -1007,7 +1090,12 @@ function render(){
  }
  c.save();c.translate(-cam,0);
  if(cam+960>river.left-115&&cam<river.right+115)drawRiver();
- for(const [x,y,w] of land)if(x+w>=cam-140&&x<=cam+1100)island(x,y,w);
+ const impactAge=finaleAge-boss.impactAt;
+ for(const [x,y,w] of land)if(x+w>=cam-140&&x<=cam+1100){
+  if(impactAge>0&&x<=boss.x&&x+w>=boss.x&&y===floorY)brokenGround(x,y,w,impactAge);
+  else island(x,y,w)
+ }
+ if(impactAge>=0)groundImpact(impactAge);
  for(const [x,y] of cells){
   let z=y+sin(t*.05)*4;
   glow(x,z,27,'#ffcb49');box(x-12,z-9,24,18,gradient(z-9,18,'#ffdb65','#a4690a'));box(x-6,z-2,12,4,dark);box(x-2,z-6,4,12,dark)
@@ -1015,7 +1103,7 @@ function render(){
  for(const f of foes)if(f.hp>0&&abs(f.x-cam-480)<600)drone(f);
  for(const f of foes)if(f.destroyedAt&&abs(f.x-cam-480)<650)enemyBlast(f,t-f.destroyedAt);
  if(boss.defeat)drawFinale();
- if(p.swim)swimmer();else runner();
+ if(p.swim)swimmer();else if(!boss.exited)runner();
  if(boss.hp>0&&boss.fire)drawFireball(boss.fire);
  c.save();c.globalCompositeOperation='lighter';
  for(const b of bolts){
@@ -1043,13 +1131,14 @@ function render(){
   box(305,87,350*boss.hp/64,5,boss.rage?'#ff2518':orange)
  }
  if(mode==='ready'){box(318,420,324,36,'#07110edb');label('MOVE, JUMP OR FIRE TO START   ›',480,443,14,'#fff6dc','center')}
- if(mode==='win'||(mode==='run'&&finaleAge>=titleAt)){
-  const u=unit((finaleAge-titleAt)/60);
+ if(mode==='win'||(mode==='run'&&finaleAge>=boss.titleAt)){
+  const u=unit((finaleAge-boss.titleAt)/60);
   c.save();c.globalAlpha=u*u*(3-2*u);
   box(0,0,960,480,'#04142699');
   label('ALL the Slayed Demons',480,211,48,'#fffbd9','center');
   label('ARE BELONGS TO US',480,267,48,'#fffbd9','center');
-  if(mode==='win')label('ENTER  /  RESTART',480,317,18,mint,'center');
+  label('CANOPY RUSH   /   A GAME BY ASHWANTH FERNANDO',480,150,15,gold,'center');
+  if(mode==='win')label('ENTER  /  RESTART',480,324,18,mint,'center');
   c.restore()
  }
  if(['paused','lost'].includes(mode)){box(0,0,960,480,'#041426bb');label({lost:'SIGNAL LOST',paused:'PAUSED'}[mode],480,239,48,'#fffbd9','center');label(mode==='paused'?'P  /  RESUME':'ENTER  /  RESTART',480,285,18,mint,'center')}
