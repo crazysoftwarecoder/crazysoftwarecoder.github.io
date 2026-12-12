@@ -273,7 +273,7 @@ function start(){
   voice.stop();voice=null;
   actionBus.gain.cancelScheduledValues(audio.currentTime);actionBus.gain.value=1
  }
- daylight=0;firstBlast=Infinity;cam=t=score=jump=0;mode='ready';stopPreview();keys.clear();checkpoint=[90,389];p={x:90,y:389,v:0,hp:6,dir:1,inv:0,ground:6,cd:0};
+ daylight=0;firstBlast=Infinity;cam=t=score=jump=0;mode='ready';stopPreview();keys.clear();checkpoint=[90,389];p={x:90,y:389,stride:0,v:0,hp:6,dir:1,inv:0,ground:6,cd:0};
  foes=[ [500,252],[795,327],[1010,190],[1250,348],[1530,235],[1830,305],[2000,192],[2700,344],[2950,298],[3200,202],[3570,242],[3950,318],[4170,206],[4460,342] ].map(([x,y],i)=>({x,y,base:y,hp:2,cd:85+i%4*20}));
  boss={x:5040,y:275,hp:64,cd:90,big:true,age:0,fire:null,round:0};foes.push(boss);for(const [x,y] of [[410,389],[980,361],[1500,390],[1940,345],[3170,348],[4060,358]])foes.push({x,y:y+18,base:y,hp:5,cd:90,tank:true,rise:0});bolts=[];dust=[];cells=[[935,202],[1410,228],[2500,265],[3060,195],[3540,245],[4050,201],[4560,235]];
  el('pause').textContent='Pause';el('note').textContent='Cross the river gorge and disable the sentinel. Collect gold cells to restore health.'
@@ -508,7 +508,7 @@ function advanceFinale(){
  if(age===boss.impactAt){fx('blast',.88,.28,.39);haptic(110)}
  if(age>=runAt&&p.x<boss.exitX){
   p.dir=1;p.moving=1;p.x=Math.min(boss.exitX,p.x+exitSpeed);
-  if((age-runAt)%14===0)fx('land',.23,(p.x-cam-480)/600,1.3)
+  advanceStride(exitSpeed)
  }
  const ground=floorY+craterDepth(p.x-boss.x,age-boss.impactAt);
  if(p.ground===6||p.y+(p.v+=.68)>=ground){
@@ -817,6 +817,7 @@ function step(){
  p.inv--;p.cd--;
  const dx=+held('ArrowRight','KeyD')-held('ArrowLeft','KeyA');p.moving=dx;
  if(dx)p.dir=dx;
+ const lastX=p.x;
  moveRunner(dx);updateBridge();
  if(mode!=='run')return;
  if(p.ground===6)p.flip=null;
@@ -827,7 +828,7 @@ function step(){
  cam=Math.max(0,Math.min(4320,Math.max(p.x-320,Math.min(cam,p.x-160))));
  daylight=Math.max(daylight,unit(cam/4320));
  if(wasBoss!==(cam>3890))mix();
- if(dx&&p.ground===6&&t%14===0)fx('land',.15,0,1.35);
+ if(dx&&p.ground===6&&!p.crouch)advanceStride(abs(p.x-lastX));
  if(held('KeyX')&&p.cd<=0){
   p.cd=9;haptic(10);fx('shot'+Math.floor(Math.random()*3),.53,p.dir*.14);
   // Down crouches on land and aims below the player in the air.
@@ -1065,6 +1066,58 @@ function island(x,y,w){
   for(const u of [x+15,x+w-15])for(let i=0;i<3;i++)box(u-4+i*3,y+3,2,21,'#3c3420')
  }
 }
+// One stride covers 102 world pixels. Each boot stays planted for eight
+// frames, then lifts, folds under the hip and swings through to the next step.
+const strideLength=102,runFrames=24;
+let strideSheet;
+function advanceStride(distance){
+ const previous=p.stride;
+ p.stride=(previous+Math.min(distance,exitSpeed))%strideLength;
+ if(p.stride<previous||previous<strideLength/2&&p.stride>=strideLength/2)
+  fx('land',boss.defeat?.23:.15,(p.x-cam-480)/600,1.35)
+}
+function buildStride(){
+ const sheet=document.createElement('canvas');
+ sheet.width=6*432;sheet.height=4*384;
+ const g=sheet.getContext('2d');
+ // Joint coordinates are expressed in a 384px reference square per pose.
+ function piece(cell,outline){
+  const tile=document.createElement('canvas');tile.width=tile.height=384;
+  const ctx=tile.getContext('2d');
+  ctx.beginPath();for(const [x,y] of outline)ctx.lineTo(x,y);
+  ctx.closePath();ctx.clip();
+  ctx.drawImage(art.actor,cell%3*512,Math.floor(cell/3)*512,512,512,0,0,384,384);
+  return tile
+ }
+ const torso=piece(3,[[143,180],[143,0],[370,0],[375,172],[239,170],[219,188],[209,209],[190,224],[163,217],[151,202]]);
+ const thigh=piece(3,[[169,189],[192,181],[225,184],[289,221],[297,240],[284,260],[267,263],[237,249],[183,225],[169,211]]);
+ const calf=piece(1,[[217,229],[241,224],[252,240],[243,260],[196,331],[161,319],[181,275]]);
+ const boot=piece(1,[[163,305],[199,316],[195,330],[226,343],[226,370],[146,370],[151,329]]);
+ const poses=[[0,68,32,-.13],[2,31,32,0],[5,-24,32,0],[7,-61,33,.04],
+  [8,-80,42,.27],[10,-125,67,.68],[12,-141,98,1.08],[14,-119,120,1.22],
+  [16,-68,111,.97],[18,7,85,.56],[20,73,66,.19],[22,104,49,-.13],[24,68,32,-.13]];
+ function leg(frame,height){
+  const end=poses.findIndex(v=>v[0]>frame),a=poses[end-1],b=poses[end];
+  const lerp=i=>a[i]+(b[i]-a[i])*(frame-a[0])/(b[0]-a[0]);
+  const x=lerp(1),y=height-lerp(2),angle=lerp(3);
+  // Solve the knee from the hip and ankle with fixed thigh and calf lengths.
+  const len=Math.hypot(x,y),along=(len*len+91*91-100*100)/(2*len);
+  const bend=Math.sqrt(Math.max(0,91*91-along*along));
+  const kx=(along*x+bend*y)/len,ky=(along*y-bend*x)/len;
+  g.save();g.translate(kx,ky);g.rotate(Math.atan2(y-ky,x-kx)-Math.atan2(84,-58));
+  g.drawImage(calf,-236,-244);g.restore();
+  g.save();g.translate(x,y);g.rotate(angle);g.drawImage(boot,-178,-328);g.restore();
+  g.save();g.rotate(Math.atan2(ky,kx)-Math.atan2(40,82));g.drawImage(thigh,-193,-199);g.restore()
+ }
+ for(let frame=0;frame<runFrames;frame++){
+  const phase=frame*Math.PI/6,height=174-10*sin(phase);
+  g.save();g.translate(frame%6*432+216,Math.floor(frame/6)*384+377-height);
+  g.save();g.filter='brightness(.68)';leg((frame+12)%24,height);g.restore();
+  g.save();g.rotate(.024*sin(phase-.5));g.drawImage(torso,-186,-200);g.restore();
+  leg(frame,height);g.restore()
+ }
+ return sheet
+}
 function runner(){
  c.save();c.translate(p.x,p.y);c.scale(p.dir,1);
  if(p.ground>0){
@@ -1083,8 +1136,14 @@ function runner(){
   c.filter='brightness(1.32)';c.imageSmoothingQuality='high';
   c.drawImage(art.kneel,-34,-50,78,52);
   flashX=27;flashY=-37
+ }else if(p.ground===6&&p.moving){
+  const frame=Math.floor(p.stride*runFrames/strideLength);
+  if(!strideSheet)strideSheet=buildStride();
+  c.imageSmoothingQuality='high';c.filter='brightness(1.85) saturate(1.25)';
+  c.drawImage(strideSheet,frame%6*432,Math.floor(frame/6)*384,432,384,-50,-87,100,89);
+  flashX=34;flashY=-55+2.3*sin(frame*Math.PI/6)
  }else{
-  const n=p.ground<=0?5:p.moving?1+Math.floor(t/5)%4:0;
+  const n=p.ground<=0?5:0;
   const bottom=[481,481,480,469,479,340][n];
   const top=n===5?-72:-bottom*.18+2;
   c.filter='brightness(1.85) saturate(1.25)';
