@@ -397,10 +397,12 @@ function step(){
  cam=Math.max(0,Math.min(4320,Math.max(p.x-320,Math.min(cam,p.x-160))));
  if(wasBoss!==(cam>3890))mix();
  if(dx&&p.ground===6&&t%14===0)fx('land',.15,0,1.35);
- const up=!p.crouch&&held('ArrowUp');
  if(held('KeyX')&&p.cd<=0){
   p.cd=9;haptic(10);fx('shot'+Math.floor(Math.random()*3),.53,p.dir*.14);
-  bolts.push({x:p.x+p.dir*15,y:p.y-(p.crouch?37:p.moving?54:61),vx:up?(dx*8):p.dir*11,vy:up?(dx?-8:-11):0,good:true})
+  // Down crouches on land and aims below the player in the air.
+  const aimY=p.crouch?0:held('ArrowUp')?-1:held('ArrowDown')?1:0;
+  const vx=aimY?dx*8:p.dir*11,vy=aimY*(dx?8:11);
+  bolts.push({x:p.x+p.dir*15,y:p.y-(p.crouch?37:p.moving?54:61),vx,vy,good:true})
  }
  sentinel();
  if(mode!=='run')return;
