@@ -12,6 +12,7 @@ function gradient(y,h,...colors){let g=c.createLinearGradient(0,y,0,y+h);colors.
 const dark='#092533',mint='#6bfede',orange='#ff6136',gold='#ffd64f';
 const land=[[ -60,389,680],[690,361,390],[1150,390,500],[1730,345,330],[2140,380,620],[2820,348,470],[3380,390,340],[3800,358,430],[4300,390,1020],[352,287,186],[890,240,153],[1350,268,200],[1890,231,145],[2280,272,150],[2550,213,155],[3000,237,167],[3490,285,161],[3990,242,165],[4510,279,150]];
 const keys=new Set(),held=(...a)=>a.some(k=>keys.has(k));
+let motion=0;
 let p,cam,t,foes,bolts,dust,cells,mode,boss,score,jump,checkpoint;
 let audio,fxBus,musicBus,stem=[],preview=false;
 const bank={}, mixes=['music','effects'];
@@ -336,6 +337,7 @@ function drawFinale(){
  c.restore()
 }
 function step(){
+ if(mode==='ready'||mode==='run')motion++;
  if(mode!=='run')return;
  t++;if(boss.defeat){advanceFinale();return}
  p.inv--;p.cd--;
@@ -365,6 +367,7 @@ function step(){
  sentinel();
  if(mode!=='run')return;
  for(const f of foes){
+  if(f.flash>0)f.flash--;
   if(f.hp<=0||f.x>cam+985||f.x<cam-50)continue;
   if(f.big){
    if(cam>=4200&&f.age&&abs(f.x-p.x)<95&&abs(f.y-p.y+halfHeight)<halfHeight+85)hit();
@@ -423,11 +426,26 @@ function sky(){
  }
  c.restore()
 }
+// Bend successive bands around the root. A gust reaches nearby plants in turn.
+function fern(x,y,w,h,worldX=x){
+ const phase=motion*.036-worldX*.006;
+ const gust=.55+.45*sin(motion*.017-worldX*.003);
+ const bend=u=>h*u*u*(.045+(.05+.08*gust)*sin(phase-u*.9)
+  +.027*sin(phase*2.4+worldX*.14-u*2)+.012*sin(motion*.16+worldX-u*4));
+ const bands=8,dy=h/bands,sy=art.fern.height/bands;
+ let top=bend(1);
+ for(let i=0;i<bands;i++){
+  const bottom=bend(1-(i+1)/bands);
+  c.save();c.translate(x+top,y+i*dy);c.transform(1,0,(bottom-top)/dy,1,0,0);
+  c.drawImage(art.fern,0,i*sy,art.fern.width,sy,0,0,w,dy);
+  c.restore();top=bottom
+ }
+}
 function island(x,y,w){
  if(y>320){
   let h=Math.max(190,Math.min(245,w*.31));
-  c.drawImage(art.fern,x-30,y-69,168,83);
-  c.drawImage(art.fern,x+w-138,y-42,112,53);
+  fern(x-30,y-69,168,83);
+  fern(x+w-138,y-42,112,53);
   c.drawImage(art.rock,x,y-h*.21,w,h);
  }else{
   for(const u of [x+15,x+w-15]){
@@ -478,10 +496,42 @@ function drawTank(f){
  c.fillStyle='rgba(8,8,4,'+(.77*f.rise)+')';
  c.beginPath();c.ellipse(0,floor,52,5,0,0,Math.PI*2);c.fill();
  c.beginPath();c.rect(-68,-60,136,60+floor);c.clip();
- const recoil=Math.max(0,(f.cd-97)/8);
+ const shot=105-f.cd,charge=unit(1-f.cd/24);
+ const recoil=unit(1-shot/12)**2;
+ const settle=Math.max(0,age-26);
+ const bounce=age<26?0:sin(settle*.42)*Math.exp(-settle*.1)*4;
+ const scan=sin(motion*.064+f.x)*.09*(1-charge);
+ const tilt=Math.max(-.12,Math.min(.27,Math.atan2(f.y-7-(p.y-60),abs(p.x-f.x))));
+ // Keep the tracked base planted while the upper housing scans and kicks back.
+ const split=art.tank.height*27/61;
+ c.save();c.translate(0,bounce+recoil*1.5);
+ // A dark swivel fills the gap exposed when the upper section tilts.
+ box(-23,-7,48,10,gradient(-7,10,'#161416','#50433a','#130f10'));
  c.imageSmoothingQuality='high';
  if(f.flash>0)c.filter='brightness(1.85)';
- c.drawImage(art.tank,-54+recoil*3,-28,108,61);
+ c.drawImage(art.tank,0,split,art.tank.width,art.tank.height-split,-54,-1,108,34);
+ c.restore();
+ c.save();c.translate(recoil*7,bounce-1);c.rotate(tilt+scan+recoil*.075);
+ if(f.flash>0)c.filter='brightness(1.85)';
+ c.drawImage(art.tank,0,0,art.tank.width,split,-54,-27,108,27);
+ c.filter='none';c.globalCompositeOperation='lighter';
+ glow(-11,-12,9+charge*14+2*sin(motion*.15),'#ff2b0b');
+ glow(-47,-7,5+charge*14+recoil*26,'#ff4310');
+ if(shot<6){
+  c.globalAlpha=1-shot/6;
+  glow(-53,-7,19,'#ffcf64');glow(-59,-7,9,'#fffddd')
+ }
+ c.restore();
+ if(shot<34){
+  for(let i=0;i<6;i++){
+   const u=(shot-i*2)/24;
+   if(u<0||u>1)continue;
+   c.globalAlpha=.35*sin(Math.PI*u);
+   const r=5+u*12;
+   c.drawImage(smoke,-49-9*u-r,-7-47*tilt-u*22-r,2*r,2*r)
+  }
+  c.globalAlpha=1
+ }
  c.filter='none';
  if(age<38){
   for(let i=0;i<19;i++){
@@ -493,22 +543,34 @@ function drawTank(f){
   }
   c.globalAlpha=1
  }
- c.globalCompositeOperation='lighter';
- const charge=Math.max(0,1-f.cd/24);
- glow(-11,-12,7+charge*12,'#ff2b0b');
- glow(-47,-7,6+charge*12+recoil*20,'#ff4310');
  c.restore()
+}
+const hubs=[[-24,-9,15], [21,-15,16], [-25,7,11], [25,3,13]];
+function rotors(phase){
+ for(const [x,y,r] of hubs){
+  c.save();c.translate(x,y);c.rotate(x<0?-.11:.03);c.scale(1,.21);
+  const angle=phase*(x<0?1:-1)+y;
+  c.strokeStyle='#312b24ad';c.lineWidth=3;
+  for(const a of [angle,angle+Math.PI]){c.beginPath();c.arc(0,0,r*.88,a,a+2.5);c.stroke()}
+  c.rotate(angle);c.fillStyle='#fff9daae';
+  c.beginPath();c.ellipse(0,0,r,2.6,0,0,Math.PI*2);c.fill();c.restore()
+ }
 }
 function drone(f){
  if(f.big){drawSentinel(f);return}
  if(f.tank&&!f.rise)return;
  c.save();c.translate(f.x,f.y);
  if(f.x<p.x&&!f.tank)c.scale(-1,1);
- c.filter="brightness(1.28)";if(f.flash>0){c.filter='brightness(2.6)';f.flash--}
+ c.filter="brightness(1.28)";if(f.flash>0)c.filter='brightness(2.6)';
  if(f.tank){drawTank(f);c.restore();return}
+ const phase=motion*.057+f.x,charge=unit(1-f.cd/30),kick=unit((f.cd-145)/11);
+ c.translate(6*sin(phase)+5*kick,2*sin(phase*2.6)-3*charge);
+ c.rotate(.13*cos(phase)+.04*sin(phase*2.6)-kick*.19);
  c.drawImage(art.drone,0,180,875,440,-39,-21,78,40);
- c.filter='none';c.globalCompositeOperation='lighter';
- glow(-10,4,f.cd<24?26:12,'#ff3515');
+ c.filter='none';rotors(motion*.73+f.x);
+ c.globalCompositeOperation='lighter';
+ glow(-10,4,10+3*sin(phase*3)+charge*16+kick*19,'#ff3515');
+ glow(-10,4,3+charge*4+kick*8,'#ffbd71');
  c.restore()
 }
 function render(){
@@ -540,7 +602,7 @@ function render(){
  c.restore();c.restore();
  for(let i=0;i<22;i++){
   const x=i*351-136-cam*1.32;
-  if(x>-350&&x<980)c.drawImage(art.fern,x,423+28*sin(i*9),295,148)
+  if(x>-350&&x<980)fern(x,423+28*sin(i*9),295,148,i*351-136)
  }
  let shade=c.createRadialGradient(480,244,170,480,244,555);
  shade.addColorStop(0,'#00000000');shade.addColorStop(1,'#020f0b64');
