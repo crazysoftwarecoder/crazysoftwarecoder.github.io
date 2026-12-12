@@ -284,7 +284,7 @@ function drawFinale(){
  if(k<0){
   c.save();c.translate(sin(age*2)*3,0);c.rotate(.003*age);
   c.filter='brightness('+(1.1+age*.016)+')';
-  c.drawImage(art.warden,-137,-137,274,274);c.restore()
+  drawWarden(boss);c.restore()
  }
  fireCloud(-92,-64,62,age);fireCloud(96,-50,73,age-15);fireCloud(-30,58,84,age-32);
  if(k<0){
@@ -395,7 +395,9 @@ function step(){
   if(b.good){
    for(const f of foes)if(f.hp>0&&(!f.tank||f.rise>=.85)&&(!f.big||cam>=4200&&f.age>=45)&&f.x<cam+960&&abs(f.x-b.x)<(f.big?107:f.tank?36:25)&&abs(f.y-b.y)<(f.big?95:f.tank?27:21)){
     fx('spark',.27,(f.x-p.x)/550);b.dead=true;f.flash=4;burst(b.x,b.y,gold,4);
-    if(--f.hp===0){
+    f.hp--;
+    if(f.big&&f.hp>0&&f.hp%16===0)breakArmor(f,4-f.hp/16);
+    if(f.hp===0){
      score+=f.big?2000:f.tank?250:100;
      if(f.big){beginFinale();return}
      burst(f.x,f.y,orange,32);fx('blast',.65,(f.x-p.x)/600)
@@ -473,6 +475,90 @@ function runner(){
  if(p.cd>6){c.globalCompositeOperation='lighter';glow(n?30:19,top+(n===5?22:n?29:22),22,'#ffbe41');circle(n?30:19,top+(n===5?22:n?29:22),3,'white')}
  c.restore()
 }
+// Joint and fracture outlines use a 548-square reference frame on the original art.
+let wardenRig;
+function buildWarden(){
+ const layer=(size=548)=>{
+  const sheet=document.createElement('canvas');
+  sheet.width=sheet.height=size;return sheet
+ };
+ const shell=layer(),body=shell.getContext('2d');
+ body.drawImage(art.warden,0,0,548,548);
+ function cut(source,outline,right=false){
+  const part=layer(),dest=part.getContext('2d');
+  dest.save();dest.beginPath();
+  for(const [x,y] of outline)dest.lineTo(right?548-x:x,y);
+  dest.closePath();dest.clip();dest.drawImage(source,0,0);dest.restore();
+  const src=source.getContext('2d');
+  src.save();src.globalCompositeOperation='destination-out';src.drawImage(part,0,0);src.restore();
+  return part
+ }
+ const outer=[[0,252],[47,214],[86,185],[120,155],[151,158],[166,178],[146,208],[119,230],[86,263],[61,319],[45,359],[47,405],[59,451],[0,451]];
+ const inner=[[48,348],[103,290],[131,284],[153,291],[160,314],[137,353],[218,445],[220,548],[42,548],[58,426]];
+ const arms=[false,true].map(right=>cut(shell,outer,right));
+ const legs=[false,true].map(right=>cut(shell,inner,right));
+ const fragments=[
+  cut(legs[0],[[0,410],[81,411],[98,426],[102,404],[117,419],[122,398],[149,430],[224,438],[224,548],[0,548]]),
+  cut(arms[1],[[0,307],[20,312],[32,295],[38,318],[53,305],[59,322],[90,317],[90,455],[0,455]],true),
+  cut(shell,[[0,0],[130,0],[124,64],[105,88],[108,117],[85,104],[84,129],[61,123],[48,153],[34,147],[32,175],[0,192]])
+ ];
+ return {shell,arms,legs,fragments,frame:layer(748)}
+}
+const wounds=[[102,415],[512,310],[74,123]];
+function breakArmor(b,stage){
+ const [x,y]=wounds[stage-1];
+ b.breakAt=t;b.broken=stage;
+ burst(b.x+(x-274)/2,b.y+(y-274)/2,orange,24);
+ if(stage!==2)fx('blast',.75,stage===1?.2:.36,.92-stage*.1)
+}
+function drawWarden(b){
+ const rig=wardenRig||(wardenRig=buildWarden());
+ const g=rig.frame.getContext('2d'),damage=Math.min(3,Math.floor((64-b.hp)/16));
+ const age=t-b.breakAt,phase=b.age*.037,collapse=b.defeat?unit((t-b.defeat)/collapseAt):0;
+ const spread=.15*sin(phase-.7)+.055*sin(phase*2)+.09*(b.rage?1:0);
+ const recoil=age<22?sin(age*.53)*.14*(1-age/22):0;
+ g.clearRect(0,0,748,748);g.save();g.translate(100,100);
+ function section(sprite,stage){
+  g.drawImage(sprite,0,0);
+  if(damage<stage){g.drawImage(rig.fragments[stage-1],0,0);return}
+  const [x,y]=wounds[stage-1];
+  g.save();g.translate(x,y);
+  const flare=age<24&&b.broken===stage?1-age/24:0;
+  const radius=30+6*sin(t*.28+stage)+flare*64;
+  const heat=g.createRadialGradient(0,0,0,0,0,radius);
+  heat.addColorStop(0,'#fff5ae');heat.addColorStop(.18,'#ff7004');heat.addColorStop(.48,'#e02900a8');heat.addColorStop(1,'#6b120000');
+  g.fillStyle=heat;g.fillRect(-radius,-radius,radius*2,radius*2);
+  for(let i=0;i<6;i++){
+   const u=((t+i*10+stage*7)%60)/60,r=10+u*33;
+   g.globalAlpha=.65*sin(Math.PI*u);
+   g.drawImage(smoke,18*sin(i*9+u*2)-r,-u*102-r,r*2,r*2);
+   g.globalAlpha=1-u;g.fillStyle='#ffb739';
+   g.fillRect(22*sin(i*3+u*2),-u*58,2,5)
+  }
+  g.restore()
+ }
+ section(rig.shell,3);
+ for(let i=0;i<2;i++){
+  const side=i?1:-1;
+  function hinge(x,y,angle){
+   g.translate(x,y);g.rotate(-side*angle);g.translate(-x,-y)
+  }
+  g.save();hinge(274+side*138,307,spread*1.45+.06*cos(phase*3+i)+recoil-.34*collapse);
+  if(i)g.drawImage(rig.legs[i],0,0);else section(rig.legs[i],1);
+  g.restore();
+  g.save();hinge(274+side*133,181,.09+.76*spread+.038*sin(phase*3+i)+recoil+.23*collapse);
+  if(i)section(rig.arms[i],2);else g.drawImage(rig.arms[i],0,0);
+  g.restore()
+ }
+ g.restore();
+ c.drawImage(rig.frame,-187,-187,374,374);
+ if(age<56){
+  const i=b.broken-1,[x,y]=wounds[i],dir=i===1?1:-1;
+  c.save();c.filter='none';c.shadowBlur=0;c.globalAlpha=unit((56-age)/18);
+  c.translate((x-274)/2+dir*age*2.5,(y-274)/2-age*3+.14*age*age);
+  c.rotate(dir*age*.105);c.drawImage(rig.fragments[i],-x/2,-y/2,274,274);c.restore()
+ }
+}
 function drawSentinel(b){
  if(!b.age||b.hp<=0||cam<4200)return;
  const charge=b.fire?Math.max(0,1-b.fire.age/windup):Math.max(0,1-b.cd/32);
@@ -480,8 +566,7 @@ function drawSentinel(b){
  c.translate(b.x,b.y);
  c.shadowColor='#190400';c.shadowBlur=22;
  c.filter=b.flash>0?'brightness(1.8)':b.rage?'saturate(1.8) brightness(1.1)':'none';
- c.drawImage(art.warden,-137,-137,274,274);
- if(b.flash>0)b.flash--;
+ drawWarden(b);
  c.filter='none';c.shadowBlur=0;c.globalCompositeOperation='lighter';
  glow(0,-60,30+70*charge,'#ff3900');
  for(const sign of [-1,1])glow(sign*103,-65,16+16*charge,'#ff2200');
