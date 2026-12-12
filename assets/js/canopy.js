@@ -79,7 +79,7 @@ el('sound').onclick=e=>{
  preview=!preview;e.target.textContent=preview?'Stop preview':'Preview score';mix();e.target.blur()
 };
 function start(){
- firstBlast=Infinity;cam=t=score=jump=0;mode='ready';stopPreview();keys.clear();checkpoint=[90,389];p={x:90,y:389,v:0,hp:6,dir:1,inv:0,ground:6,cd:0};
+ daylight=0;firstBlast=Infinity;cam=t=score=jump=0;mode='ready';stopPreview();keys.clear();checkpoint=[90,389];p={x:90,y:389,v:0,hp:6,dir:1,inv:0,ground:6,cd:0};
  foes=[ [500,252],[795,327],[1010,190],[1250,348],[1530,235],[1830,305],[2000,192],[2700,344],[2950,298],[3200,202],[3570,242],[3950,318],[4170,206],[4460,342] ].map(([x,y],i)=>({x,y,base:y,hp:2,cd:85+i%4*20}));
  boss={x:5040,y:275,hp:64,cd:90,big:true,age:0,fire:null,round:0};foes.push(boss);for(const [x,y] of [[410,389],[980,361],[1500,390],[1940,345],[3170,348],[4060,358]])foes.push({x,y:y+18,base:y,hp:5,cd:90,tank:true,rise:0});bolts=[];dust=[];cells=[[935,202],[1410,228],[2500,265],[3060,195],[3540,245],[4050,201],[4560,235]];
  el('pause').textContent='Pause';el('note').textContent='Cross the river gorge and disable the sentinel. Collect gold cells to restore health.'
@@ -544,6 +544,7 @@ function step(){
  const centerY=p.swim?river.surface-11:p.y-halfHeight;
  const wasBoss=cam>3890;
  cam=Math.max(0,Math.min(4320,Math.max(p.x-320,Math.min(cam,p.x-160))));
+ daylight=Math.max(daylight,unit(cam/4320));
  if(wasBoss!==(cam>3890))mix();
  if(dx&&p.ground===6&&t%14===0)fx('land',.15,0,1.35);
  if(held('KeyX')&&p.cd<=0){
@@ -692,10 +693,58 @@ function valleyBirds(offset){
   }
  }
 }
+// Time follows the furthest point reached, so backtracking never rewinds the sky.
+let daylight=0;
+function smoothPhase(value){
+ const u=unit(value);
+ return u*u*(3-2*u)
+}
+function valleyLight(offset){
+ const morning=1-smoothPhase(daylight/.46);
+ const dusk=smoothPhase((daylight-.5)/.5);
+ const noon=1-morning-dusk;
+ const sunX=696+daylight*96-offset,sunY=106*morning-74*noon+123*dusk;
+ c.save();
+ c.globalCompositeOperation='multiply';
+ if(morning){
+  c.globalAlpha=morning;
+  box(0,0,960,480,gradient(0,480,'#acccf4','#95b5cb','#769bbd'))
+ }
+ if(dusk){
+  c.globalAlpha=dusk;
+  box(0,0,960,480,gradient(0,480,'#c17378','#985378','#595382'))
+ }
+ c.globalCompositeOperation='screen';
+ if(morning){
+  c.globalAlpha=morning;
+  box(0,0,960,480,gradient(0,480,'#44547755','#93cfec38','#507bad12'));
+  for(let i=0;i<6;i++){
+   c.save();c.translate(120+i*170-offset+sin(motion*.008+i)*45,236+45*sin(i*3+motion*.005));
+   c.scale(1,.32);glow(0,0,218,'#b2e1ec37');c.restore()
+  }
+  glow(sunX,sunY,202,'#ffbf7da3')
+ }
+ if(noon){
+  c.globalAlpha=noon;
+  glow(sunX+50,sunY,470,'#ffe8a789');
+  glow(sunX-140,212,338,'#ffcc651c')
+ }
+ if(dusk){
+  c.globalAlpha=dusk;
+  box(0,0,960,480,gradient(0,480,'#9f435655','#43225166','#15264a38'));
+  glow(sunX,sunY,314,'#ff52008a');
+  glow(sunX,sunY,122,'#ff9633dc')
+ }
+ // The sun slips behind the ridge at the top of its arc.
+ c.globalAlpha=(morning+dusk)*.88;
+ glow(sunX,sunY,44,'#ffe38e');circle(sunX,sunY,13,'#fff0b4cf');
+ c.restore()
+}
 function sky(){
  const offset=cam*.105;
  c.drawImage(art.bg,-offset,-142,1440,720);
  waterfall(offset);
+ valleyLight(offset);
  valleyBirds(offset);
  box(0,0,960,480,gradient(0,480,'#0c171629','#14353118','#03191366'));
  c.save();c.globalCompositeOperation='screen';
@@ -746,11 +795,22 @@ function runner(){
   c.translate(0,-41);c.rotate(p.dir*p.spin*2*Math.PI*u*u*(3-2*u));c.translate(0,41)
  }
  if(p.inv>0&&p.inv%8<4)c.globalAlpha=.47;
- const n=p.crouch||p.ground<=0?5:p.moving?1+Math.floor(t/5)%4:0;
- const bottom=[481,481,480,469,479,340][n];
- const top=p.crouch?-59:n===5?-72:-bottom*.18+2;
- c.shadowColor="#ffde8a";c.shadowBlur=4;c.shadowOffsetX=-1;c.filter="brightness(1.85) saturate(1.25)";c.drawImage(art.actor,n%3*512+8,Math.floor(n/3)*512+8,496,496,-45,top,89,89);
- if(p.cd>6){c.globalCompositeOperation='lighter';glow(n?30:19,top+(n===5?22:n?29:22),22,'#ffbe41');circle(n?30:19,top+(n===5?22:n?29:22),3,'white')}
+ c.shadowColor='#ffde8a';c.shadowBlur=4;c.shadowOffsetX=-1;
+ let flashX,flashY;
+ if(p.crouch){
+  // Anchor the rear knee and forward boot to the same ground line.
+  c.filter='brightness(1.32)';c.imageSmoothingQuality='high';
+  c.drawImage(art.kneel,-34,-50,78,52);
+  flashX=27;flashY=-37
+ }else{
+  const n=p.ground<=0?5:p.moving?1+Math.floor(t/5)%4:0;
+  const bottom=[481,481,480,469,479,340][n];
+  const top=n===5?-72:-bottom*.18+2;
+  c.filter='brightness(1.85) saturate(1.25)';
+  c.drawImage(art.actor,n%3*512+8,Math.floor(n/3)*512+8,496,496,-45,top,89,89);
+  flashX=n?30:19;flashY=top+(n===5?22:n?29:22)
+ }
+ if(p.cd>6){c.globalCompositeOperation='lighter';glow(flashX,flashY,22,'#ffbe41');circle(flashX,flashY,3,'white')}
  c.restore()
 }
 // Joint and fracture outlines use a 548-square reference frame on the original art.
@@ -940,8 +1000,8 @@ function render(){
  sky();
  const finaleAge=boss.defeat?t-boss.defeat:0;
  if(cam>=4200&&boss.age){
-  c.save();c.globalAlpha=unit(1-(finaleAge-collapseAt-30)/145);
-  box(0,0,960,480,boss.rage?'#35040575':'#08071061');
+  c.save();c.globalAlpha=smoothPhase(boss.age/85)*unit(1-(finaleAge-collapseAt-30)/145);
+  box(0,0,960,480,boss.rage?'#35040554':'#08071028');
   for(let i=0;i<64;i++)circle((i*159)%960,480-(i*61+t*1.4)%480,1+i%2,'#ff813291')
   c.restore()
  }
@@ -998,7 +1058,7 @@ let last=0,acc=0;
 function loop(now){acc+=Math.min(80,now-last);last=now;while(acc>=1000/60){step();acc-=1000/60}render();requestAnimationFrame(loop)}
 start();
 box(0,0,960,480,dark);label('LOADING RIVER GORGE',480,240,16,'white','center');
-Promise.all(['actor','fern','drone','bg','rock','warden','tank'].map(name=>{
+Promise.all(['actor','kneel','fern','drone','bg','rock','warden','tank'].map(name=>{
  const image=art[name]=new Image();image.src='/assets/gorge/'+name+'.png';return image.decode()
 })).then(()=>{start();requestAnimationFrame(loop)}).catch(()=>el('note').textContent='Unable to load the stage. Reload to retry.');
 })();
