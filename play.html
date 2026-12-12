@@ -6,7 +6,7 @@ permalink: /play/
 <section class="arc">
 <div class="cap"><h1>Canopy Rush<span>.</span></h1><div><button id="sound">Preview score</button><button id="pause">Pause</button><button id="reset">Restart</button></div></div>
 <canvas id="game" width="960" height="480" tabindex="0" aria-label="Canopy Rush. Move right through the jungle and disable the sentinel. Down to crouch, Z to jump, X to fire."></canvas>
-<div class="pad"><button data-key="ArrowLeft">◀</button><button data-key="ArrowRight">▶</button><button data-key="ArrowUp">↑</button><button data-key="ArrowDown" aria-label="Crouch">↓</button><button data-key="KeyZ">Jump</button><button data-key="KeyX">Fire</button></div>
+<div class="pad"><div id="joystick" class="joystick" role="group" aria-label="Movement joystick: left, right, aim up, crouch"><span class="stick"></span></div><div class="actions"><button data-key="KeyZ">Jump</button><button data-key="KeyX">Fire</button></div></div>
 <div class="mixer"><span>River Gorge &nbsp; / &nbsp; Original score</span>
 <label>Music <input type="range" min="0" max="100" value="60" id="music"></label>
 <label>Effects <input type="range" min="0" max="100" value="72" id="effects"></label></div>

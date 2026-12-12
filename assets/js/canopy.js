@@ -93,6 +93,22 @@ document.querySelectorAll('[data-key]').forEach(b=>{
  b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);press(b.dataset.key)};
  b.onlostpointercapture=()=>keys.delete(b.dataset.key)
 });
+const joystick=el('joystick'),stick=joystick.querySelector('.stick');
+let stickPointer=null;
+const directions=['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'];
+function clearStick(){directions.forEach(k=>keys.delete(k));stick.style.transform='translate(-50%,-50%)';stickPointer=null}
+function moveStick(e){
+ if(e.pointerId!==stickPointer)return;
+ const r=joystick.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2;
+ const distance=Math.hypot(x,y),scale=Math.min(1,34/(distance||1));
+ stick.style.transform='translate(-50%,-50%) translate('+x*scale+'px,'+y*scale+'px)';
+ const next=[x<-12,x>12,y<-12,y>12];
+ directions.forEach((k,i)=>{if(next[i]){if(!keys.has(k))press(k)}else keys.delete(k)});
+}
+joystick.onpointerdown=e=>{if(stickPointer!==null)return;e.preventDefault();stickPointer=e.pointerId;joystick.setPointerCapture(e.pointerId);moveStick(e)};
+joystick.onpointermove=moveStick;
+joystick.onpointerup=joystick.onpointercancel=joystick.onlostpointercapture=e=>{if(e.pointerId===stickPointer)clearStick()};
+window.addEventListener('blur',clearStick);
 function burst(x,y,col,n=12){for(let i=0;i<n;i++)dust.push({x,y,vx:Math.random()*9-4.5,vy:Math.random()*-7,ttl:25,col})}
 function hit(fall=false){
  if(p.inv<=0||fall){p.hp--;p.inv=95;burst(p.x,p.y-22,orange);fx('blast',.65,0,.78)}
