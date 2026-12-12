@@ -609,3 +609,12 @@ main:has(.arc){max-width:1110px}
 .mixer span{margin-right:auto;color:var(--color-text-light)}
 .mixer input{accent-color:var(--color-accent);width:clamp(70px,10vw,112px);cursor:pointer}
 @media(max-width:630px){.mixer span{display:none}.mixer label{gap:4px}.mixer{justify-content:space-between;gap:5px}}
+
+@media(pointer:coarse),(max-width:760px){
+ .pad{justify-content:space-between;gap:16px;padding:4px 8px;}
+ .joystick{position:relative;flex:none;width:116px;height:116px;border-radius:50%;border:2px solid var(--color-border);background:radial-gradient(circle,transparent 30%,var(--color-border) 31%,transparent 33%);touch-action:none;}
+ .stick{position:absolute;left:50%;top:50%;width:48px;height:48px;border-radius:50%;background:var(--color-primary);opacity:.8;transform:translate(-50%,-50%);pointer-events:none;}
+ .actions{display:flex;align-items:center;gap:12px;}
+ .pad .actions button{flex:none;width:68px;height:68px;border-radius:50%;font-size:13px;font-weight:700;}
+ .pad .actions button:active{background:var(--color-primary);color:var(--color-bg);}
+}
