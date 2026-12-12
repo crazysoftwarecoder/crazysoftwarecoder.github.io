@@ -96,7 +96,7 @@ document.querySelectorAll('[data-key]').forEach(b=>{
 function burst(x,y,col,n=12){for(let i=0;i<n;i++)dust.push({x,y,vx:Math.random()*9-4.5,vy:Math.random()*-7,ttl:25,col})}
 function hit(fall=false){
  if(p.inv<=0||fall){p.hp--;p.inv=95;burst(p.x,p.y-22,orange);fx('blast',.65,0,.78)}
- if(fall){[p.x,p.y]=checkpoint;p.v=0;p.ground=6;cam=Math.min(4320,Math.max(0,p.x-240))}
+ if(fall){[p.x,p.y]=checkpoint;p.v=0;p.ground=6;p.roll=0;cam=Math.min(4320,Math.max(0,p.x-240))}
  if(p.hp<=0)finishGame('lost')
 }
 function step(){
@@ -105,12 +105,13 @@ function step(){
  const dx=+held('ArrowRight','KeyD')-held('ArrowLeft','KeyA');p.moving=dx;
  if(dx)p.dir=dx;
  p.x=Math.min(5190,Math.max(22,p.x+dx*(held('ArrowDown')&&p.ground===6?1.45:4.25)));
- if(jump-->0&&p.ground>0){p.v=-14.8;p.ground=0;fx('leap',.4)}
+ if(jump-->0&&p.ground>0){p.v=-14.8;p.ground=0;p.roll=1;fx('leap',.4)}
  let prev=p.y;p.y+=p.v+=.68;p.ground--;
  for(const [x,y,w] of land)if(p.v>=0&&prev<=y&&p.y>=y&&p.x>x-9&&p.x<x+w+9){
   if(p.v>5)fx('land',.48);
-  p.y=y;p.v=0;p.ground=6;if(y>320&&p.x>x+30&&p.x<x+w-32)checkpoint=[p.x,y]
+  p.y=y;p.v=0;p.ground=6;p.roll=0;if(y>320&&p.x>x+30&&p.x<x+w-32)checkpoint=[p.x,y]
  }
+ if(p.roll)p.roll++;
  if(p.y>466)hit(true);
  p.crouch=held('ArrowDown')&&p.ground===6;
  const halfHeight=p.crouch?26:35;
@@ -185,6 +186,8 @@ function runner(){
  const n=p.crouch||p.ground<=0?5:p.moving?1+Math.floor(t/5)%4:0;
  const bottom=[481,481,480,469,479,340][n];
  const top=p.crouch?-59:n===5?-72:-bottom*.18+2;
+ // Rotate the airborne sprite around its torso, easing into and out of the roll.
+ if(p.roll){const u=Math.min(1,(p.roll-1)/30);const eased=u*u*(3-2*u);c.translate(0,-32);c.rotate(eased*Math.PI*2);c.translate(0,32)}
  c.shadowColor="#ffde8a";c.shadowBlur=4;c.shadowOffsetX=-1;c.filter="brightness(1.85) saturate(1.25)";c.drawImage(art.actor,n%3*512+8,Math.floor(n/3)*512+8,496,496,-45,top,89,89);
  if(p.cd>6){c.globalCompositeOperation='lighter';glow(n?30:19,top+(n===5?22:n?29:22),22,'#ffbe41');circle(n?30:19,top+(n===5?22:n?29:22),3,'white')}
  c.restore()
