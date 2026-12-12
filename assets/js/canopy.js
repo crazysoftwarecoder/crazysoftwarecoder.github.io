@@ -14,7 +14,7 @@ const land=[[ -60,389,680],[690,361,390],[1150,390,500],[1730,345,330],[2820,348
 const keys=new Set(),held=(...a)=>a.some(k=>keys.has(k));
 let motion=0;
 let p,cam,t,foes,bolts,dust,cells,mode,boss,score,jump,checkpoint;
-let audio,fxBus,musicBus,stem=[],preview=false;
+let audio,fxBus,musicBus,actionBus,voiceBus,voice,stem=[],preview=false;
 const bank={}, mixes=['music','effects'];
 function unlock(){
  if(!audio){
@@ -22,7 +22,15 @@ function unlock(){
   const compressor=audio.createDynamicsCompressor();
   compressor.threshold.value=-12;compressor.ratio.value=5;compressor.connect(audio.destination);
   musicBus=audio.createGain();fxBus=audio.createGain();
-  for(const gain of [musicBus,fxBus])gain.connect(compressor);
+  actionBus=audio.createGain();
+  musicBus.connect(actionBus);
+  voiceBus=audio.createGain();
+  fxBus.connect(actionBus);voiceBus.connect(compressor);
+  actionBus.connect(compressor);
+  // Keep the callout independent of the main soundtrack load.
+  fetch('/assets/audio/joever.wav').then(r=>r.arrayBuffer())
+   .then(data=>audio.decodeAudioData(data)).then(buffer=>{bank.joever=buffer})
+   .catch(()=>console.warn('Warden voice unavailable'));
   levels();
   bank.splash=audio.createBuffer(1,Math.floor(audio.sampleRate*.7),audio.sampleRate);
   const spray=bank.splash.getChannelData(0);
@@ -52,7 +60,7 @@ function unlock(){
 function levels(){
  if(!audio)return;
  musicBus.gain.setTargetAtTime(el('music').value/100*.57,audio.currentTime,.04);
- fxBus.gain.setTargetAtTime(el('effects').value/100*.84,audio.currentTime,.04)
+ for(const bus of [fxBus,voiceBus])bus.gain.setTargetAtTime(el('effects').value/100*.84,audio.currentTime,.04)
 }
 function mix(){
  if(!audio)return;
@@ -67,6 +75,18 @@ function fx(name,vol=1,pan=0,speed=1){
  v.gain.value=vol;st.pan.value=Math.max(-.85,Math.min(.85,pan));
  src.connect(v).connect(st).connect(fxBus);src.start()
 }
+function finaleVoice(){
+ if(!audio||!bank.joever||!Number(el('effects').value))return;
+ const now=audio.currentTime,duck=actionBus.gain;
+ duck.cancelScheduledValues(now);
+ duck.setValueAtTime(1,now);duck.linearRampToValueAtTime(.22,now+.05);
+ duck.setValueAtTime(.22,now+bank.joever.duration-.26);
+ duck.linearRampToValueAtTime(1,now+bank.joever.duration+.25);
+ voice=audio.createBufferSource();
+ voice.buffer=bank.joever;
+ const level=audio.createGain();level.gain.value=1.35;
+ voice.connect(level).connect(voiceBus);voice.start(now+.04)
+}
 function stopPreview(){preview=false;el('sound').textContent='Preview score';mix()}
 function finishGame(state){
  mode=state;mix();
@@ -79,6 +99,10 @@ el('sound').onclick=e=>{
  preview=!preview;e.target.textContent=preview?'Stop preview':'Preview score';mix();e.target.blur()
 };
 function start(){
+ if(voice){
+  voice.stop();voice=null;
+  actionBus.gain.cancelScheduledValues(audio.currentTime);actionBus.gain.value=1
+ }
  daylight=0;firstBlast=Infinity;cam=t=score=jump=0;mode='ready';stopPreview();keys.clear();checkpoint=[90,389];p={x:90,y:389,v:0,hp:6,dir:1,inv:0,ground:6,cd:0};
  foes=[ [500,252],[795,327],[1010,190],[1250,348],[1530,235],[1830,305],[2000,192],[2700,344],[2950,298],[3200,202],[3570,242],[3950,318],[4170,206],[4460,342] ].map(([x,y],i)=>({x,y,base:y,hp:2,cd:85+i%4*20}));
  boss={x:5040,y:275,hp:64,cd:90,big:true,age:0,fire:null,round:0};foes.push(boss);for(const [x,y] of [[410,389],[980,361],[1500,390],[1940,345],[3170,348],[4060,358]])foes.push({x,y:y+18,base:y,hp:5,cd:90,tank:true,rise:0});bolts=[];dust=[];cells=[[935,202],[1410,228],[2500,265],[3060,195],[3540,245],[4050,201],[4560,235]];
@@ -324,6 +348,7 @@ function advanceFinale(){
  }
  if(age===15||age===32)fx('blast',.65,age===15?.6:.15,age===15?1.45:.94);
  if(age===collapseAt){fx('blast',1,.33,.55);haptic([85,30,140])}
+ if(age===collapseAt+15)finaleVoice();
  if(age===collapseAt+23)fx('blast',.6,.07,.85);
  if(age===collapseAt+43||age===collapseAt+64)fx('blast',.46,.35,.63);
  if(age===boss.titleAt){mix();fx('cell',.6,0,.75)}
