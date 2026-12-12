@@ -72,7 +72,7 @@ el('sound').onclick=e=>{
 function start(){
  cam=t=score=jump=0;mode='ready';stopPreview();keys.clear();checkpoint=[90,389];p={x:90,y:389,v:0,hp:6,dir:1,inv:0,ground:6,cd:0};
  foes=[ [500,252],[795,327],[1010,190],[1250,348],[1530,235],[1830,305],[2000,192],[2280,330],[2480,230],[2700,344],[2950,298],[3200,202],[3570,242],[3950,318],[4170,206],[4460,342] ].map(([x,y],i)=>({x,y,base:y,hp:2,cd:85+i%4*20}));
- boss={x:5040,y:245,hp:64,cd:100,big:true};foes.push(boss);for(const [x,y] of [[410,389],[980,361],[1500,390],[1940,345],[2600,380],[3170,348],[4060,358]])foes.push({x,y:y+18,base:y,hp:5,cd:90,tank:true,rise:0});bolts=[];dust=[];cells=[[935,202],[1410,228],[2340,231],[3060,195],[3540,245],[4050,201],[4560,235]];
+ boss={x:5040,y:275,hp:64,cd:90,big:true,age:0,beam:0,round:0};foes.push(boss);for(const [x,y] of [[410,389],[980,361],[1500,390],[1940,345],[2600,380],[3170,348],[4060,358]])foes.push({x,y:y+18,base:y,hp:5,cd:90,tank:true,rise:0});bolts=[];dust=[];cells=[[935,202],[1410,228],[2340,231],[3060,195],[3540,245],[4050,201],[4560,235]];
  el('pause').textContent='Pause';el('note').textContent='Cross the river gorge and disable the sentinel. Collect gold cells to restore health.'
 }
 function pause(){if(mode==='run'||mode==='paused'){mode=mode==='run'?'paused':'run';keys.clear();stopPreview();el('pause').textContent=mode==='paused'?'Resume':'Pause'}}
@@ -118,8 +118,40 @@ function burst(x,y,col,n=12){for(let i=0;i<n;i++)dust.push({x,y,vx:Math.random()
 function haptic(pattern){if(typeof navigator.vibrate==='function'){try{navigator.vibrate(pattern)}catch(_){}}}
 function hit(fall=false){
  if(p.inv<=0||fall){p.hp--;p.inv=95;haptic([45,30,45]);burst(p.x,p.y-22,orange);fx('blast',.65,0,.78)}
- if(fall){[p.x,p.y]=checkpoint;p.v=0;p.ground=6;p.roll=0;cam=Math.min(4320,Math.max(0,p.x-240))}
+ if(fall){[p.x,p.y]=checkpoint;p.v=0;p.ground=6;p.flip=null;cam=Math.min(4320,Math.max(0,p.x-240))}
  if(p.hp<=0)finishGame('lost')
+}
+function sentinel(){
+ const b=boss;
+ if(b.hp<=0)return;
+ if(cam<4200){b.beam=0;b.cd=Math.max(60,b.cd);return}
+ b.age++;
+ if(b.age===1){fx('blast',.9,.4,.43);fx('enemy',1,.3,.24)}
+ if(b.hp<=32&&!b.rage){
+  b.rage=true;b.cd=82;burst(b.x,b.y,orange,40);fx('blast',1,0,.48)
+ }
+ // The descent and lunge are locked to the simulation clock.
+ const drop=Math.max(0,1-b.age/85);
+ const lunge=b.rage?115*Math.max(0,sin(b.age*.033))**4:0;
+ b.x=5040-lunge;
+ b.y=251+32*sin(b.age*.037)-420*drop*drop;
+ if(b.beam>0){
+  b.beam--;
+  if(b.beam===16)fx('blast',.88,.18,.72);
+  if(b.beam>0&&b.beam<=16&&p.y>=333&&p.y-(p.crouch?52:70)<=353)hit();
+  return
+ }
+ if(--b.cd===26)fx('enemy',.58,.4,.36);
+ if(b.cd<=0){
+  b.cd=b.rage?55:78;b.round++;
+  if(b.rage&&b.round%2===0){
+   b.beam=74;fx('enemy',.8,.2,.26);return
+  }
+  const angle=Math.atan2(p.y-47-(b.y-53),p.x-b.x);
+  const count=b.rage?2:1,speed=b.rage?4.6:3.7;
+  fx('enemy',.72,.55,.52);
+  for(let i=-count;i<=count;i++)bolts.push({x:b.x,y:b.y-53,vx:speed*cos(angle+i*.21),vy:speed*sin(angle+i*.21),heavy:true})
+ }
 }
 function step(){
  if(mode!=='run')return;
@@ -127,14 +159,15 @@ function step(){
  const dx=+held('ArrowRight','KeyD')-held('ArrowLeft','KeyA');p.moving=dx;
  if(dx)p.dir=dx;
  p.x=Math.min(5190,Math.max(22,p.x+dx*(held('ArrowDown')&&p.ground===6?1.45:4.25)));
- if(jump-->0&&p.ground>0){p.v=-14.8;p.ground=0;p.roll=1;haptic(20);fx('leap',.4)}
+ if(jump-->0&&p.ground>0){haptic(20);p.flip=t;p.spin=p.dir;p.v=-14.8;p.ground=0;fx('leap',.4)}
  let prev=p.y;p.y+=p.v+=.68;p.ground--;
  for(const [x,y,w] of land)if(p.v>=0&&prev<=y&&p.y>=y&&p.x>x-9&&p.x<x+w+9){
   if(p.v>5)fx('land',.48);
-  p.y=y;p.v=0;p.ground=6;p.roll=0;if(y>320&&p.x>x+30&&p.x<x+w-32)checkpoint=[p.x,y]
+  p.y=y;p.v=0;p.ground=6;if(y>320&&p.x>x+30&&p.x<x+w-32)checkpoint=[p.x,y]
  }
- if(p.roll)p.roll++;
  if(p.y>466)hit(true);
+ if(mode!=='run')return;
+ if(p.ground===6)p.flip=null;
  p.crouch=held('ArrowDown')&&p.ground===6;
  const halfHeight=p.crouch?26:35;
  const wasBoss=cam>3890;
@@ -146,37 +179,35 @@ function step(){
   p.cd=9;haptic(10);fx('shot'+Math.floor(Math.random()*3),.53,p.dir*.14);
   bolts.push({x:p.x+p.dir*15,y:p.y-(p.crouch?37:p.moving?54:61),vx:up?(dx*8):p.dir*11,vy:up?(dx?-8:-11):0,good:true})
  }
+ sentinel();
+ if(mode!=='run')return;
  for(const f of foes){
   if(f.hp<=0||f.x>cam+985||f.x<cam-50)continue;
+  if(f.big){
+   if(cam>=4200&&f.age&&abs(f.x-p.x)<95&&abs(f.y-p.y+halfHeight)<halfHeight+85)hit();
+   continue
+  }
   if(f.tank){
    const active=abs(f.x-p.x)<490;
    f.rise=Math.max(0,Math.min(1,f.rise+(active?.035:-.045)));
    f.y=f.base+22-54*f.rise;
    if(f.rise<.85)continue;
-  }else if(f.big){
-   f.y=228+38*sin(t*.023);
-   f.x=4980+65*sin(t*.015);
   }else f.y=f.base+15*sin(t*.049+f.x);
-  let a=Math.atan2(p.y-60-f.y,p.x-f.x);
+  const a=Math.atan2(p.y-60-f.y,p.x-f.x);
   if(--f.cd<=0){
-   fx('enemy',f.big?.75:f.tank?.45:.24,(f.x-p.x)/550,f.big?.48:1);
-   const rage=f.big&&f.hp<=32;
-   f.cd=f.big?(rage?58:90):f.tank?105:156;
-   const spread=f.big?(rage?3:2):0;
-   for(let i=-spread;i<=spread;i++){
-    const angle=a+i*.19,speed=f.big?4.3:f.tank?5:3.3;
-    bolts.push({x:f.x+(f.big?-96:f.tank?-24:0),y:f.y+(f.big?46:0),vx:speed*cos(angle),vy:speed*sin(angle),heavy:f.big||f.tank})
-   }
-   if(rage)for(let i=0;i<3;i++)bolts.push({x:f.x-100,y:371-i*23,vx:-5.5,vy:0,heavy:true});
+   fx('enemy',f.tank?.45:.24,(f.x-p.x)/550,1);
+   f.cd=f.tank?105:156;
+   const speed=f.tank?5:3.3;
+   bolts.push({x:f.x+(f.tank?-24:0),y:f.y,vx:speed*cos(a),vy:speed*sin(a),heavy:f.tank})
   }
-  if(abs(f.x-p.x)<(f.big?100:f.tank?34:29)&&abs(f.y-p.y+halfHeight)<halfHeight+(f.big?105:f.tank?23:13))hit()
+  if(abs(f.x-p.x)<(f.tank?34:29)&&abs(f.y-p.y+halfHeight)<halfHeight+(f.tank?23:13))hit()
  }
  for(const b of bolts){
   b.x+=b.vx;b.y+=b.vy;
   if(b.good){
-   for(const f of foes)if(f.hp>0&&(!f.tank||f.rise>=.85)&&f.x<cam+960&&abs(f.x-b.x)<(f.big?112:f.tank?36:25)&&abs(f.y-b.y)<(f.big?116:f.tank?27:21)){
+   for(const f of foes)if(f.hp>0&&(!f.tank||f.rise>=.85)&&(!f.big||cam>=4200&&f.age>=45)&&f.x<cam+960&&abs(f.x-b.x)<(f.big?107:f.tank?36:25)&&abs(f.y-b.y)<(f.big?95:f.tank?27:21)){
     fx('spark',.27,(f.x-p.x)/550);b.dead=true;f.flash=4;burst(b.x,b.y,gold,4);
-    if(--f.hp===0){score+=f.big?2000:f.tank?250:100;burst(f.x,f.y,orange,32);fx('blast',.65,(f.x-p.x)/600);if(f.big){finishGame('win');el('note').textContent='Sentinel offline. Stage complete!'}}
+    if(--f.hp===0){score+=f.big?2000:f.tank?250:100;burst(f.x,f.y,orange,32);fx('blast',.65,(f.x-p.x)/600);if(f.big){finishGame('win');el('note').textContent='The Warden is down. Stage complete!';return}}
     break
    }
   }else if(abs(b.x-p.x)<15&&abs(b.y-p.y+halfHeight)<halfHeight){hit();b.dead=true}
@@ -222,42 +253,43 @@ function runner(){
  if(p.ground>0){
   c.fillStyle='#030c09aa';c.beginPath();c.ellipse(0,1,26,3,0,0,7);c.fill()
  }
+ if(p.flip!=null){
+  // Finish the rotation before the earliest high-platform landing.
+  const u=Math.min(1,(t-p.flip)/28);
+  c.translate(0,-41);c.rotate(p.dir*p.spin*2*Math.PI*u*u*(3-2*u));c.translate(0,41)
+ }
  if(p.inv>0&&p.inv%8<4)c.globalAlpha=.47;
  const n=p.crouch||p.ground<=0?5:p.moving?1+Math.floor(t/5)%4:0;
  const bottom=[481,481,480,469,479,340][n];
  const top=p.crouch?-59:n===5?-72:-bottom*.18+2;
- // Rotate the airborne sprite around its torso, easing into and out of the roll.
- if(p.roll){const u=Math.min(1,(p.roll-1)/30);const eased=u*u*(3-2*u);c.translate(0,-32);c.rotate(eased*Math.PI*2);c.translate(0,32)}
  c.shadowColor="#ffde8a";c.shadowBlur=4;c.shadowOffsetX=-1;c.filter="brightness(1.85) saturate(1.25)";c.drawImage(art.actor,n%3*512+8,Math.floor(n/3)*512+8,496,496,-45,top,89,89);
  if(p.cd>6){c.globalCompositeOperation='lighter';glow(n?30:19,top+(n===5?22:n?29:22),22,'#ffbe41');circle(n?30:19,top+(n===5?22:n?29:22),3,'white')}
  c.restore()
 }
-// Original vector artwork: armored siege titan and retractable ground turret.
-function drawTitan(f){
- const red=f.hp<=32?'#ff3b18':'#ff9b39';
- c.shadowColor='#ff3515';c.shadowBlur=f.cd<25?22:5;
- for(const side of [-1,1]){
-  c.save();c.scale(side,1);
-  shape('#11191b',35,-85,99,-132,135,-99,121,-34,146,15,113,83,75,68,63,-24);
-  shape('#56605a',40,-78,97,-119,121,-98,106,-44,73,-20);
-  shape('#292f31',76,-15,133,6,116,72,88,65);
-  for(let i=0;i<4;i++)box(83+i*7,-76+i*7,5,25,'#080e10');
-  shape('#b04d24',104,-116,115,-109,93,-63,83,-67);
-  box(93,34,35,14,'#090d11');box(104,38,32,6,red);
-  shape('#353c3b',58,64,91,81,82,123,58,132,39,99);
+function drawSentinel(b){
+ if(!b.age||b.hp<=0||cam<4200)return;
+ const charge=b.beam?1:Math.max(0,1-b.cd/32);
+ c.save();
+ c.translate(b.x,b.y);
+ c.shadowColor='#190400';c.shadowBlur=22;
+ c.filter=b.flash>0?'brightness(1.8)':b.rage?'saturate(1.8) brightness(1.1)':'none';
+ c.drawImage(art.warden,-137,-137,274,274);
+ if(b.flash>0)b.flash--;
+ c.filter='none';c.shadowBlur=0;c.globalCompositeOperation='lighter';
+ glow(0,-60,30+70*charge,'#ff3900');
+ for(const sign of [-1,1])glow(sign*103,-65,16+16*charge,'#ff2200');
+ c.restore();
+ if(b.beam){
+  const firing=b.beam<=16;
+  const edge=b.x+(p.x>b.x?85:-85);
+  c.save();c.globalCompositeOperation='lighter';
+  c.strokeStyle='#ff4f20';c.lineWidth=firing?9:2;c.shadowColor='red';c.shadowBlur=12;
+  if(!firing)c.setLineDash([9,8]);
+  c.beginPath();c.moveTo(b.x,b.y-60);c.lineTo(edge,343);c.lineTo(p.x>b.x?cam+960:cam,343);c.stroke();
+  if(firing){c.strokeStyle='white';c.lineWidth=3;c.stroke()}
   c.restore();
+  if(!firing)label('▲  JUMP',p.x,Math.max(100,p.y-100),17,'#fff6cc','center')
  }
- shape('#14191e',-70,-95,-42,-124,42,-124,70,-95,92,-18,64,91,0,117,-64,91,-92,-18);
- shape('#59605b',-64,-88,-39,-110,39,-110,64,-88,73,-31,0,-6,-73,-31);
- shape('#090d11',-55,-77,55,-77,43,-41,0,-25,-43,-41);
- shape(red,-48,-69,-9,-64,-15,-53,-43,-55);
- shape(red,48,-69,9,-64,15,-53,43,-55);
- shape('#333b3c',-66,-24,0,1,66,-24,56,59,0,88,-56,59);
- glow(0,28,f.cd<25?54:35,red);
- circle(0,28,24,'#100e10');circle(0,28,17,red);circle(0,28,8,'#fff0bb');
- for(let i=-2;i<=2;i++)shape('#74776a',i*15-5,-35,i*15+5,-35,i*15,-17);
- c.shadowBlur=0;
- if(f.hp<=32){for(let i=0;i<4;i++)glow(-52+i*34,80+sin(t*.3+i)*9,16,'#ff420d')}
 }
 function drawTank(f){
  c.save();c.scale(f.x<p.x?-1:1,1);
@@ -274,18 +306,23 @@ function drawTank(f){
  c.restore();
 }
 function drone(f){
+ if(f.big){drawSentinel(f);return}
  c.save();c.translate(f.x,f.y);
  if(f.x<p.x&&!f.tank)c.scale(-1,1);
  c.filter="brightness(1.28)";if(f.flash>0){c.filter='brightness(2.6)';f.flash--}
- if(f.big){drawTitan(f);c.restore();return}
- else if(f.tank){drawTank(f);c.restore();return}
- else c.drawImage(art.drone,0,180,875,440,-39,-21,78,40);
+ if(f.tank){drawTank(f);c.restore();return}
+ c.drawImage(art.drone,0,180,875,440,-39,-21,78,40);
  c.filter='none';c.globalCompositeOperation='lighter';
- glow(f.big?-28:-10,f.big?-9:4,f.cd<24?26:12,'#ff3515');
+ glow(-10,4,f.cd<24?26:12,'#ff3515');
  c.restore()
 }
 function render(){
- sky();c.save();c.translate(-cam,0);
+ sky();
+ if(cam>=4200&&boss.age&&boss.hp>0){
+  box(0,0,960,480,boss.rage?'#35040575':'#08071061');
+  for(let i=0;i<64;i++)circle((i*159)%960,480-(i*61+t*1.4)%480,1+i%2,'#ff813291')
+ }
+ c.save();c.translate(-cam,0);
  for(const [x,y,w] of land)if(x+w>=cam-140&&x<=cam+1100)island(x,y,w);
  for(const [x,y] of cells){
   let z=y+sin(t*.05)*4;
@@ -313,7 +350,11 @@ function render(){
  for(let i=0;i<6;i++)box(24+i*25,43,22,5,i<p.hp?'#ffb249':'#3b4541');
  box(350,28,260,3,'#ffffff50');box(350,28,260*Math.min(p.x/5040,1),3,'#ffb249');
  label(String(score).padStart(6,'0'),936,38,20,'white','right');
- if(cam>3890){box(313,65,334,27,'#111813df');label('TITAN',323,84,14);box(410,74,225*boss.hp/64,10,boss.hp<=32?'#ff3218':orange)}
+ if(cam>=4200&&boss.age&&boss.hp>0){
+  box(292,59,376,42,'#100809e0');
+  label(boss.rage?'THE WARDEN   /   OVERDRIVE':'THE WARDEN',480,79,15,'#ffdec4','center');
+  box(305,87,350*boss.hp/64,5,boss.rage?'#ff2518':orange)
+ }
  if(mode==='ready'){box(318,420,324,36,'#07110edb');label('MOVE, JUMP OR FIRE TO START   ›',480,443,14,'#fff6dc','center')}
  if(['paused','win','lost'].includes(mode)){box(0,0,960,480,'#041426bb');label({win:'STAGE CLEAR',lost:'SIGNAL LOST',paused:'PAUSED'}[mode],480,239,48,'#fffbd9','center');label(mode==='paused'?'P  /  RESUME':'ENTER  /  RESTART',480,285,18,mint,'center')}
 }
@@ -321,7 +362,7 @@ let last=0,acc=0;
 function loop(now){acc+=Math.min(80,now-last);last=now;while(acc>=1000/60){step();acc-=1000/60}render();requestAnimationFrame(loop)}
 start();
 box(0,0,960,480,dark);label('LOADING RIVER GORGE',480,240,16,'white','center');
-Promise.all(['actor','fern','drone','bg','rock'].map(name=>{
+Promise.all(['actor','fern','drone','bg','rock','warden'].map(name=>{
  const image=art[name]=new Image();image.src='/assets/gorge/'+name+'.png';return image.decode()
 })).then(()=>{start();requestAnimationFrame(loop)}).catch(()=>el('note').textContent='Unable to load the stage. Reload to retry.');
 })();
