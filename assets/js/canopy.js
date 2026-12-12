@@ -189,16 +189,18 @@ function step(){
   }
   if(f.tank){
    const active=abs(f.x-p.x)<490;
+   if(active&&!f.rise)f.lift=t;
    f.rise=Math.max(0,Math.min(1,f.rise+(active?.035:-.045)));
-   f.y=f.base+22-54*f.rise;
+   f.y=f.base+30-62*f.rise*f.rise*(3-2*f.rise);
    if(f.rise<.85)continue;
   }else f.y=f.base+15*sin(t*.049+f.x);
-  const a=Math.atan2(p.y-60-f.y,p.x-f.x);
   if(--f.cd<=0){
+   const x=f.x+(f.tank?(p.x<f.x?-48:48):0),y=f.y-(f.tank?7:0);
+   const a=Math.atan2(p.y-60-y,p.x-x);
    fx('enemy',f.tank?.45:.24,(f.x-p.x)/550,1);
    f.cd=f.tank?105:156;
    const speed=f.tank?5:3.3;
-   bolts.push({x:f.x+(f.tank?-24:0),y:f.y,vx:speed*cos(a),vy:speed*sin(a),heavy:f.tank})
+   bolts.push({x,y,vx:speed*cos(a),vy:speed*sin(a),heavy:f.tank})
   }
   if(abs(f.x-p.x)<(f.tank?34:29)&&abs(f.y-p.y+halfHeight)<halfHeight+(f.tank?23:13))hit()
  }
@@ -292,21 +294,38 @@ function drawSentinel(b){
  }
 }
 function drawTank(f){
- c.save();c.scale(f.x<p.x?-1:1,1);
- // Clip the rising machine at the ground so it visibly emerges from its hatch.
- c.beginPath();c.rect(-65,-100,130,Math.max(0,f.base-f.y+100));c.clip();
- const steel=gradient(-27,50,'#768578','#343f36','#161d19');
- box(-40,8,80,21,'#111a17');
- for(let i=0;i<6;i++){circle(-30+i*12,18,8,'#3b4840');circle(-30+i*12,18,3,'#9c9e80')}
- shape(steel,-38,7,-29,-14,25,-14,39,7,32,14,-32,14);
- shape('#253128',-25,-14,-16,-28,15,-28,25,-14);
- box(-52,-21,39,10,'#121c18');box(-56,-23,10,14,'#67766a');
- box(-11,-23,18,4,'#ffb53e');glow(-10,-21,f.cd<22?19:9,'#ff651d');
- for(let i=0;i<3;i++)box(13+i*6,-8,3,10,'#17221b');
- c.restore();
+ if(!f.rise)return;
+ const floor=f.base-f.y,age=t-f.lift;
+ c.save();
+ c.scale(f.x<p.x?-1:1,1);
+ c.filter='none';
+ c.fillStyle='rgba(8,8,4,'+(.77*f.rise)+')';
+ c.beginPath();c.ellipse(0,floor,52,5,0,0,Math.PI*2);c.fill();
+ c.beginPath();c.rect(-68,-60,136,60+floor);c.clip();
+ const recoil=Math.max(0,(f.cd-97)/8);
+ c.imageSmoothingQuality='high';
+ if(f.flash>0)c.filter='brightness(1.85)';
+ c.drawImage(art.tank,-54+recoil*3,-28,108,61);
+ c.filter='none';
+ if(age<38){
+  for(let i=0;i<19;i++){
+   const u=(age-i*.4)/30;
+   if(u<0||u>1)continue;
+   const x=(i%2?1:-1)*(18+i%5*6+u*24);
+   c.globalAlpha=.7*(1-u);
+   circle(x,floor-(15+i%6*4)*4*u*(1-u),1+i%3,i%2?'#b69a61':'#77592e')
+  }
+  c.globalAlpha=1
+ }
+ c.globalCompositeOperation='lighter';
+ const charge=Math.max(0,1-f.cd/24);
+ glow(-11,-12,7+charge*12,'#ff2b0b');
+ glow(-47,-7,6+charge*12+recoil*20,'#ff4310');
+ c.restore()
 }
 function drone(f){
  if(f.big){drawSentinel(f);return}
+ if(f.tank&&!f.rise)return;
  c.save();c.translate(f.x,f.y);
  if(f.x<p.x&&!f.tank)c.scale(-1,1);
  c.filter="brightness(1.28)";if(f.flash>0){c.filter='brightness(2.6)';f.flash--}
@@ -362,7 +381,7 @@ let last=0,acc=0;
 function loop(now){acc+=Math.min(80,now-last);last=now;while(acc>=1000/60){step();acc-=1000/60}render();requestAnimationFrame(loop)}
 start();
 box(0,0,960,480,dark);label('LOADING RIVER GORGE',480,240,16,'white','center');
-Promise.all(['actor','fern','drone','bg','rock','warden'].map(name=>{
+Promise.all(['actor','fern','drone','bg','rock','warden','tank'].map(name=>{
  const image=art[name]=new Image();image.src='/assets/gorge/'+name+'.png';return image.decode()
 })).then(()=>{start();requestAnimationFrame(loop)}).catch(()=>el('note').textContent='Unable to load the stage. Reload to retry.');
 })();
