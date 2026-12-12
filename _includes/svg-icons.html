@@ -7,6 +7,14 @@
 {% if site.footer-links.linkedin %}<a href="https://www.linkedin.com/in/{{ site.footer-links.linkedin }}"><i class="svg-icon linkedin"></i></a>{% endif %}
 {% if site.footer-links.pinterest %}<a href="https://www.pinterest.com/{{ site.footer-links.pinterest }}"><i class="svg-icon pinterest"></i></a>{% endif %}
 {% if site.footer-links.rss %}<a href="{{ site.baseurl }}/feed.xml"><i class="svg-icon rss"></i></a>{% endif %}
+{% if site.footer-links.x %}
+<a href="https://x.com/{{ site.footer-links.x }}" aria-label="@{{ site.footer-links.x }} on X" rel="me">
+  <svg class="svg-icon" viewBox="0 0 40 40" aria-hidden="true">
+    <circle cx="20" cy="20" r="20" fill="var(--color-primary)"/>
+    <path fill="var(--color-bg)" fill-rule="evenodd" d="M9 9h7.4l5.4 7.3L28 9h2.7l-7.6 8.9L31.8 31h-7.4l-5.9-8.1-7 8.1H8.8l8.5-9.8L9 9Zm3.8 2L25.4 29h2.7L15.4 11Z"/>
+  </svg>
+</a>
+{% endif %}
 {% if site.footer-links.twitter %}<a href="https://www.twitter.com/{{ site.footer-links.twitter }}"><i class="svg-icon twitter"></i></a>{% endif %}
 {% if site.footer-links.stackoverflow %}<a href="http://stackoverflow.com/{{ site.footer-links.stackoverflow }}"><i class="svg-icon stackoverflow"></i></a>{% endif %}
 {% if site.footer-links.youtube %}<a href="https://youtube.com/{{ site.footer-links.youtube }}"><i class="svg-icon youtube"></i></a>{% endif %}

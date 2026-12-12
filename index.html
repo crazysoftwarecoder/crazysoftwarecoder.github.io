@@ -1,25 +1,26 @@
 ---
 layout: default
 ---
-
-<div class="hero">
-  <p class="hero-kicker">Distributed Systems · Data · AI</p>
-  <h1 class="hero-title">Always <em>Distributed</em></h1>
-  <p class="hero-text">
-    {{ site.description }}
-  </p>
+<div class="journal">
+<header class="mast">
+<h1>Always Distributed<span>.</span></h1>
+<div class="strap"><span>Essays on distributed systems, data engineering and AI</span><a href="/feed.xml">RSS ↗</a></div>
+</header>
+{% assign post = site.posts.first %}
+<a class="feature" href="{{ post.url | relative_url }}">
+<img src="/assets/terrain.svg" alt="" width="640" height="420">
+<div>
+<div class="label"><b>Latest essay</b> &nbsp; / &nbsp; {{ post.date | date: "%d %b %Y" }}</div>
+<h2>{{ post.title }}</h2>
+<p>{{ post.excerpt | strip_html }}</p>
+<strong>Read essay &nbsp; →</strong>
 </div>
-
-<p class="section-label">Writing</p>
-<div class="posts-grid">
-  {% for post in site.posts %}
-    <article class="post-card">
-      <div class="post-meta">{{ post.date | date: "%B %d, %Y" }}</div>
-      <h2 class="post-title">
-        <a href="{{ site.baseurl }}{{ post.url }}">{{ post.title }}</a>
-      </h2>
-      <p class="post-excerpt">{{ post.excerpt | strip_html | truncatewords: 30 }}</p>
-      <a href="{{ site.baseurl }}{{ post.url }}" class="read-more">Read article <span class="arrow">→</span></a>
-    </article>
-  {% endfor %}
+</a>
+<h2 class="label archive">Earlier writing</h2>
+{% for post in site.posts offset:1 %}
+<a class="entry" href="{{post.url | relative_url}}">
+<time class="label">{{post.date | date: "%d %b %Y"}}</time>
+<h3>{{post.title}}</h3>
+<span>↗</span></a>
+{% endfor %}
 </div>
