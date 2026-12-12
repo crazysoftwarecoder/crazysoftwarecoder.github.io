@@ -86,7 +86,12 @@ function press(k){
 const valid=['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyA','KeyD','KeyW','KeyZ','KeyX','Space','KeyP','Enter'];
 window.onkeydown=e=>{if(e.metaKey||e.ctrlKey||e.altKey||!valid.includes(e.code)||e.target.tagName==='INPUT'||e.target.tagName==='BUTTON'&&['Enter','Space'].includes(e.code))return;e.preventDefault();if(!e.repeat)press(e.code)};
 window.onkeyup=e=>keys.delete(e.code);
-window.onblur=()=>{stopPreview();keys.clear();if(mode==='run')pause()};
+window.addEventListener('blur',()=>{if(!matchMedia('(any-pointer: coarse)').matches){keys.clear();clearStick()}});
+// Mobile browsers can blur during touch interaction without leaving the page.
+// Only auto-pause when the document actually becomes hidden.
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){keys.clear();clearStick();stopPreview();if(mode==='run')pause()}
+});
 el('pause').onclick=e=>{unlock();if(mode==='ready')mode='run';pause();e.target.blur()};
 el('reset').onclick=e=>{start();e.target.blur()};
 document.querySelectorAll('[data-key]').forEach(b=>{
@@ -108,7 +113,7 @@ function moveStick(e){
 joystick.onpointerdown=e=>{if(stickPointer!==null)return;e.preventDefault();stickPointer=e.pointerId;joystick.setPointerCapture(e.pointerId);moveStick(e)};
 joystick.onpointermove=moveStick;
 joystick.onpointerup=joystick.onpointercancel=joystick.onlostpointercapture=e=>{if(e.pointerId===stickPointer)clearStick()};
-window.addEventListener('blur',clearStick);
+// Pointer cancellation and document visibility handle joystick cleanup.
 function burst(x,y,col,n=12){for(let i=0;i<n;i++)dust.push({x,y,vx:Math.random()*9-4.5,vy:Math.random()*-7,ttl:25,col})}
 function haptic(pattern){if(typeof navigator.vibrate==='function'){try{navigator.vibrate(pattern)}catch(_){}}}
 function hit(fall=false){
