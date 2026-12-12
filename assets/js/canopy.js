@@ -1137,7 +1137,7 @@ function render(){
   box(0,0,960,480,'#04142699');
   label('ALL the Slayed Demons',480,211,48,'#fffbd9','center');
   label('ARE BELONGS TO US',480,267,48,'#fffbd9','center');
-  label('CANOPY RUSH   /   A GAME BY ASHWANTH FERNANDO',480,150,15,gold,'center');
+  label('CANOPY RUSH',480,150,15,gold,'center');
   if(mode==='win')label('ENTER  /  RESTART',480,324,18,mint,'center');
   c.restore()
  }
