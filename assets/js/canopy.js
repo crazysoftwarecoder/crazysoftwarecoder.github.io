@@ -298,6 +298,15 @@ document.addEventListener('visibilitychange',()=>{
 });
 el('pause').onclick=e=>{unlock();if(opening){press(opening.phase==='film'?'KeyP':'Enter');e.target.blur();return}if(mode==='ready')mode='run';pause();e.target.blur()};
 el('reset').onclick=e=>{unlock();start();deploy();e.target.blur()};
+// iPhone browsers can also deliver native pinch gestures between controls.
+function guardLandscapeZoom(event){
+ if(mode==='run'&&touchMode&&window.matchMedia('(orientation:landscape) and (max-height:600px)').matches&&event.cancelable){
+  event.preventDefault()
+ }
+}
+for(const type of ['gesturestart','gesturechange']){
+ document.addEventListener(type,guardLandscapeZoom,{capture:true,passive:false})
+}
 const fireSwitch=el('autoFire');
 let autoFire=false,touchMode=false;
 function setFire(on){
