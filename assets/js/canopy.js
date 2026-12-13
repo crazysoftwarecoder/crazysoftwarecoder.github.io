@@ -273,7 +273,7 @@ function start(){
   voice.stop();voice=null;
   actionBus.gain.cancelScheduledValues(audio.currentTime);actionBus.gain.value=1
  }
- daylight=0;firstBlast=Infinity;cam=t=score=jump=0;mode='ready';stopPreview();keys.clear();checkpoint=[90,389];p={x:90,y:389,drop:dropTicks,stride:0,v:0,hp:6,dir:1,inv:0,ground:6,cd:0};
+ daylight=0;firstBlast=Infinity;cam=t=score=jump=0;mode='ready';stopPreview();keys.clear();checkpoint=[90,389];p={x:90,y:389,drop:dropTicks,crawl:0,stride:0,v:0,hp:6,dir:1,inv:0,ground:6,cd:0};
  foes=[ [500,252],[795,327],[1010,190],[1250,348],[1530,235],[1830,305],[2000,192],[2700,344],[2950,298],[3200,202],[3570,242],[3950,318],[4170,206],[4460,342] ].map(([x,y],i)=>({x,y,base:y,hp:2,cd:85+i%4*20}));
  boss={x:5040,y:275,hp:64,cd:90,big:true,age:0,fire:null,round:0};foes.push(boss);for(const [x,y] of [[410,389],[980,361],[1500,390],[1940,345],[3170,348],[4060,358]])foes.push({x,y:y+18,base:y,hp:5,cd:90,tank:true,rise:0});bolts=[];dust=[];cells=[[935,202],[1410,228],[2500,265],[3060,195],[3540,245],[4050,201],[4560,235]];
  el('pause').textContent='Pause';el('note').textContent='Cross the river gorge and disable the sentinel. Collect gold cells to restore health.'
@@ -925,7 +925,10 @@ function step(){
  cam=Math.max(0,Math.min(4320,Math.max(p.x-320,Math.min(cam,p.x-160))));
  daylight=Math.max(daylight,unit(cam/4320));
  if(wasBoss!==(cam>3890))mix();
- if(dx&&p.ground===6&&!p.crouch)advanceStride(abs(p.x-lastX));
+ if(p.crouch){
+  p.moving=p.x!==lastX?dx:0;
+  if(p.moving)p.crawl=(p.crawl+abs(p.x-lastX))%crawlLength
+ }else if(dx&&p.ground===6)advanceStride(abs(p.x-lastX));
  if((held('KeyX')||autoFire)&&p.cd<=0){
   p.cd=9;if(!autoFire)haptic(10);fx('shot'+Math.floor(Math.random()*3),.53,p.dir*.14);
   // Down crouches on land and aims below the player in the air.
@@ -1209,16 +1212,17 @@ function island(x,y,w){
 // One stride covers 102 world pixels. Each boot stays planted for eight
 // frames, then lifts, folds under the hip and swings through to the next step.
 const strideLength=102,runFrames=24;
-let strideSheet;
+const crawlLength=46.4,crawlFrames=32;
+let strideSheet,crawlSheet;
 function advanceStride(distance){
  const previous=p.stride;
  p.stride=(previous+Math.min(distance,exitSpeed))%strideLength;
  if(p.stride<previous||previous<strideLength/2&&p.stride>=strideLength/2)
   fx('land',boss.defeat?.23:.15,(p.x-cam-480)/600,1.35)
 }
-function buildStride(){
+function buildStride(low=false){
  const sheet=document.createElement('canvas');
- sheet.width=6*432;sheet.height=4*384;
+ sheet.width=low?8*384:6*432;sheet.height=low?4*256:4*384;
  const g=sheet.getContext('2d');
  // Joint coordinates are expressed in a 384px reference square per pose.
  function piece(cell,outline){
@@ -1240,6 +1244,9 @@ function buildStride(){
   const end=poses.findIndex(v=>v[0]>frame),a=poses[end-1],b=poses[end];
   const lerp=i=>a[i]+(b[i]-a[i])*(frame-a[0])/(b[0]-a[0]);
   const x=lerp(1),y=height-lerp(2),angle=lerp(3);
+  poseLeg(x,y,angle)
+ }
+ function poseLeg(x,y,angle){
   // Solve the knee from the hip and ankle with fixed thigh and calf lengths.
   const len=Math.hypot(x,y),along=(len*len+91*91-100*100)/(2*len);
   const bend=Math.sqrt(Math.max(0,91*91-along*along));
@@ -1248,6 +1255,26 @@ function buildStride(){
   g.drawImage(calf,-236,-244);g.restore();
   g.save();g.translate(x,y);g.rotate(angle);g.drawImage(boot,-178,-328);g.restore();
   g.save();g.rotate(Math.atan2(ky,kx)-Math.atan2(40,82));g.drawImage(thigh,-193,-199);g.restore()
+ }
+ if(low){
+  // Alternate planted boots and a short, lifted recovery under the low torso.
+  function lowLeg(phase,height){
+   const swing=Math.max(0,phase*2-1);
+   const x=57-228*phase+228*smoothPhase(swing);
+   const lift=sin(Math.PI*swing);
+   poseLeg(x,height-32-19*lift,.32*lift)
+  }
+  for(let frame=0;frame<crawlFrames;frame++){
+   const phase=frame/crawlFrames,height=103-4*cos(4*Math.PI*phase);
+   g.save();g.translate(frame%8*384+144,Math.floor(frame/8)*256+252-height);
+   g.save();g.filter='brightness(.68)';lowLeg((phase+.5)%1,height);g.restore();
+   lowLeg(phase,height);
+   g.beginPath();g.moveTo(-151,-149);g.lineTo(233,-149);g.lineTo(233,-36);
+   g.lineTo(82,-36);g.lineTo(42,-20);g.lineTo(25,12);g.lineTo(-44,20);
+   g.lineTo(-151,0);g.closePath();g.clip();
+   g.drawImage(art.kneel,-151,-149);g.restore()
+  }
+  return sheet
  }
  for(let frame=0;frame<runFrames;frame++){
   const phase=frame*Math.PI/6,height=174-10*sin(phase);
@@ -1274,7 +1301,11 @@ function runner(){
  if(p.crouch){
   // Anchor the rear knee and forward boot to the same ground line.
   c.filter='brightness(1.32)';c.imageSmoothingQuality='high';
-  c.drawImage(art.kneel,-34,-50,78,52);
+  if(p.moving){
+   if(!crawlSheet)crawlSheet=buildStride(true);
+   const frame=Math.round(p.crawl*crawlFrames/crawlLength)%crawlFrames;
+   c.drawImage(crawlSheet,frame%8*384,Math.floor(frame/8)*256,384,256,-32,-52,78,53)
+  }else c.drawImage(art.kneel,-34,-50,78,52);
   flashX=27;flashY=-37
  }else if(p.ground===6&&p.moving){
   const frame=Math.floor(p.stride*runFrames/strideLength);
