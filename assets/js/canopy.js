@@ -550,12 +550,22 @@ function advanceFinale(){
  if(age===boss.impactAt){fx('blast',.88,.28,.39);haptic(110)}
  if(age>=runAt&&p.x<boss.exitX){
   p.dir=1;p.moving=1;p.x=Math.min(boss.exitX,p.x+exitSpeed);
-  advanceStride(exitSpeed)
  }
- const ground=floorY+craterDepth(p.x-boss.x,age-boss.impactAt);
- if(p.ground===6||p.y+(p.v+=.68)>=ground){
-  p.y=ground;p.v=0;p.ground=6;p.flip=null
- }else p.y+=p.v;
+ // Keep one-way platforms during the escape. Only the arena floor follows the crater.
+ const floor=floorY+craterDepth(p.x-boss.x,age-boss.impactAt);
+ const onFloor=p.ground===6&&p.y>=floorY;
+ let ground=floor;
+ for(const [x,y,w] of land){
+  if(y<floorY&&p.y<=y&&p.x>x-9&&p.x<x+w+9)ground=Math.min(ground,y)
+ }
+ p.v+=.68;
+ if(onFloor||(p.v>=0&&p.y+p.v>=ground)){
+  if(p.v>5)fx('land',.48);
+  p.y=ground;p.v=0;p.ground=6;p.flip=null;
+  if(p.moving&&p.x<boss.exitX)advanceStride(exitSpeed)
+ }else{
+  p.y+=p.v;p.ground=0
+ }
  if(p.x>=boss.exitX&&!boss.exited){
   boss.exited=true;el('note').textContent='The Warden is down.'
  }
