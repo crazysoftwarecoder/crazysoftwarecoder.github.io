@@ -593,11 +593,6 @@ main:has(.arc){max-width:1110px}
 .arc kbd{padding:4px 7px}
 .arc p{font-size:14px;color:var(--color-text-light)}
 .pad{display:none}
-@media(pointer:coarse),(max-width:760px){
-.pad{display:flex;margin:12px 0;touch-action:none;user-select:none;-webkit-user-select:none}
-.pad button{flex:1;height:50px;touch-action:none}
-.guide{display:none}
-}
 @media(max-width:700px){
 .site-nav .nav-link{font-size:clamp(10px,2.6vw,13px)}
 .site-nav{flex-wrap:wrap}
@@ -610,11 +605,38 @@ main:has(.arc){max-width:1110px}
 .mixer input{accent-color:var(--color-accent);width:clamp(70px,10vw,112px);cursor:pointer}
 @media(max-width:630px){.mixer span{display:none}.mixer label{gap:4px}.mixer{justify-content:space-between;gap:5px}}
 
-@media(pointer:coarse),(max-width:760px){
- .pad{justify-content:space-between;gap:16px;padding:4px 8px;}
- .joystick{position:relative;flex:none;width:116px;height:116px;border-radius:50%;border:2px solid var(--color-border);background:radial-gradient(circle,transparent 30%,var(--color-border) 31%,transparent 33%);touch-action:none;}
- .stick{position:absolute;left:50%;top:50%;width:48px;height:48px;border-radius:50%;background:var(--color-primary);opacity:.8;transform:translate(-50%,-50%);pointer-events:none;}
- .actions{display:flex;align-items:center;gap:12px;}
- .pad .actions button{flex:none;width:68px;height:68px;border-radius:50%;font-size:13px;font-weight:700;}
- .pad .actions button:active{background:var(--color-primary);color:var(--color-bg);}
+@media(any-pointer:coarse),(max-width:760px){
+ .arc{--pad-size:clamp(108px,38vw,158px)}
+ .arc .cap button{min-height:44px;touch-action:manipulation}
+ .pad{display:flex;justify-content:space-between;gap:8px;margin:14px 0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+ .pad,.pad *{touch-action:none;-webkit-tap-highlight-color:transparent}
+ .guide{display:none}
+ .joystick,.actions{width:var(--pad-size);height:var(--pad-size);flex:none}
+ .joystick{position:relative;box-sizing:border-box;border-radius:50%;border:2px solid #78857d;background:radial-gradient(circle,#253630 40%,#17231e 42%,#0e1513 69%);box-shadow:inset 0 2px 10px #0008}
+ .joystick:before,.joystick:after{content:"";position:absolute;inset:5% 49%;background:#a5bcb575}
+ .joystick:after{transform:rotate(90deg)}
+ .stick{position:absolute;z-index:1;left:50%;top:50%;width:44%;height:44%;border-radius:50%;background:linear-gradient(#e8efe9,#899d92);box-shadow:0 4px 9px #0009,inset 0 2px 2px #fff;transform:translate(-50%,-50%);pointer-events:none}
+ .actions{display:grid;grid-template-rows:44px 1fr;gap:10px}
+ .pad .actions button{border-radius:24px;font-weight:700;font-size:14px;background:#25332e;color:white;border:1px solid #718178}
+ .pad #autoFire[aria-pressed=true]{background:#173f35;color:#83ffcd;border-color:#51b48f}
+ .pad button[data-key]{background:#ffc45a;color:#241b09;font-size:18px;box-shadow:inset 0 -5px #bc7526}
+ .pad .actions button:active{transform:translateY(3px);box-shadow:inset 0 3px 6px #0005;filter:brightness(1.22)}
+}
+@media(orientation:landscape) and (max-height:600px){
+ body:has(#game.playing){overflow:hidden}
+ .arc:has(#game.playing){
+  --pad-size:clamp(104px,16vw,148px);
+  position:fixed;inset:0;z-index:9999;background:#0c1311;padding:0;
+  display:grid;place-items:center;grid-template-rows:48px minmax(0,1fr);grid-template-columns:minmax(0,1fr);
+  padding-inline:max(8px,env(safe-area-inset-left),env(safe-area-inset-right));
+  padding-bottom:env(safe-area-inset-bottom)
+ }
+ .arc:has(#game.playing) .cap{margin:0;justify-self:end}
+ .arc:has(#game.playing) :is(.cap h1,#sound,.mixer,#note,.guide){display:none}
+ .arc:has(#game.playing) .cap button{min-width:80px;background:#1b2824;color:#eff6ef;border-color:#58665e}
+ .arc:has(#game.playing) .cap button:active{background:#456054}
+ .arc:has(#game.playing) .actions{height:max(134px,var(--pad-size));align-self:flex-end}
+ #game.playing{grid-area:2/1;width:calc(100% - 2 * var(--pad-size) - 12px);max-height:100%;object-fit:contain}
+ .arc:has(#game.playing) .pad{grid-area:2/1;width:100%;margin:0;align-self:end;padding-bottom:6vh;pointer-events:none}
+ .arc:has(#game.playing) .pad>*{pointer-events:auto}
 }

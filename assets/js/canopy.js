@@ -141,7 +141,7 @@ function introKey(k){
  const phase=opening.phase;
  if(k==='Enter'||phase==='title'&&k==='KeyX'){
   if(phase==='title')deployFade=26;
-  closeBriefing();keys.clear();mode='run';stopPreview();return
+  closeBriefing();keys.clear();deploy();return
  }
  if(phase==='gate'&&(k==='KeyX'||k==='Space'))playBriefing();
  else if(k==='KeyP'&&phase==='film'){
@@ -268,22 +268,22 @@ function drawBriefing(){
 }
 
 function start(){
- deployFade=0;closeBriefing();
+ deployFade=0;clearStick();closeBriefing();
  if(voice){
   voice.stop();voice=null;
   actionBus.gain.cancelScheduledValues(audio.currentTime);actionBus.gain.value=1
  }
- daylight=0;firstBlast=Infinity;cam=t=score=jump=0;mode='ready';stopPreview();keys.clear();checkpoint=[90,389];p={x:90,y:389,stride:0,v:0,hp:6,dir:1,inv:0,ground:6,cd:0};
+ daylight=0;firstBlast=Infinity;cam=t=score=jump=0;mode='ready';stopPreview();keys.clear();checkpoint=[90,389];p={x:90,y:389,drop:dropTicks,stride:0,v:0,hp:6,dir:1,inv:0,ground:6,cd:0};
  foes=[ [500,252],[795,327],[1010,190],[1250,348],[1530,235],[1830,305],[2000,192],[2700,344],[2950,298],[3200,202],[3570,242],[3950,318],[4170,206],[4460,342] ].map(([x,y],i)=>({x,y,base:y,hp:2,cd:85+i%4*20}));
  boss={x:5040,y:275,hp:64,cd:90,big:true,age:0,fire:null,round:0};foes.push(boss);for(const [x,y] of [[410,389],[980,361],[1500,390],[1940,345],[3170,348],[4060,358]])foes.push({x,y:y+18,base:y,hp:5,cd:90,tank:true,rise:0});bolts=[];dust=[];cells=[[935,202],[1410,228],[2500,265],[3060,195],[3540,245],[4050,201],[4560,235]];
  el('pause').textContent='Pause';el('note').textContent='Cross the river gorge and disable the sentinel. Collect gold cells to restore health.'
 }
-function pause(){if(mode==='run'||mode==='paused'){mode=mode==='run'?'paused':'run';keys.clear();stopPreview();el('pause').textContent=mode==='paused'?'Resume':'Pause'}}
+function pause(){clearStick();if(mode==='run'||mode==='paused'){mode=mode==='run'?'paused':'run';keys.clear();stopPreview();el('pause').textContent=mode==='paused'?'Resume':'Pause'}}
 function press(k){
  unlock();
  if(opening){introKey(k);return}
  if(k==='KeyP'){pause();return}
- if(mode==='win'||mode==='lost'){if(k==='Enter')start();return}
+ if(mode==='win'||mode==='lost'){if(k==='Enter'){start();deploy()};return}
  if(mode==='paused'||boss.defeat)return;
  if(mode!=='run'){mode='run';stopPreview()}keys.add(k);if(['Space','KeyZ','KeyW'].includes(k))jump=8
 }
@@ -297,10 +297,21 @@ document.addEventListener('visibilitychange',()=>{
  if(document.hidden){if(opening?.phase==='film'&&!opening.paused)introKey('KeyP');keys.clear();clearStick();stopPreview();if(mode==='run')pause()}
 });
 el('pause').onclick=e=>{unlock();if(opening){press(opening.phase==='film'?'KeyP':'Enter');e.target.blur();return}if(mode==='ready')mode='run';pause();e.target.blur()};
-el('reset').onclick=e=>{start();e.target.blur()};
+el('reset').onclick=e=>{unlock();start();deploy();e.target.blur()};
+const fireSwitch=el('autoFire');
+let autoFire=false,touchMode=false;
+function setFire(on){
+ autoFire=on;fireSwitch.setAttribute('aria-pressed',String(on));
+ fireSwitch.textContent=on?'Fire • On':'Fire • Off'
+}
+if(window.matchMedia?.('(pointer:coarse)').matches){touchMode=true;setFire(true)}
+window.addEventListener('pointerdown',e=>{
+ if(e.pointerType==='touch'&&!touchMode){touchMode=true;if(e.target!==fireSwitch)setFire(true)}
+},true);
+fireSwitch.onclick=()=>{setFire(!autoFire);haptic(12);fireSwitch.blur()};
 document.querySelectorAll('[data-key]').forEach(b=>{
- b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);press(b.dataset.key)};
- b.onlostpointercapture=()=>keys.delete(b.dataset.key)
+ b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);press(opening?opening.phase==='film'?'Enter':'KeyX':b.dataset.key)};
+ b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>keys.delete(b.dataset.key)
 });
 const joystick=el('joystick'),stick=joystick.querySelector('.stick');
 let stickPointer=null;
@@ -309,9 +320,10 @@ function clearStick(){directions.forEach(k=>keys.delete(k));stick.style.transfor
 function moveStick(e){
  if(e.pointerId!==stickPointer)return;
  const r=joystick.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2;
- const distance=Math.hypot(x,y),scale=Math.min(1,34/(distance||1));
+ const distance=Math.hypot(x,y),scale=Math.min(1,r.width*.29/(distance||1));
  stick.style.transform='translate(-50%,-50%) translate('+x*scale+'px,'+y*scale+'px)';
- const next=[x<-12,x>12,y<-12,y>12];
+ const dead=Math.max(10,r.width*.09),vertical=Math.max(dead,abs(x)*.48);
+ const next=[x<-dead,x>dead,y<-vertical,y>vertical];
  directions.forEach((k,i)=>{if(next[i]){if(!keys.has(k))press(k)}else keys.delete(k)});
 }
 joystick.onpointerdown=e=>{if(stickPointer!==null)return;e.preventDefault();stickPointer=e.pointerId;joystick.setPointerCapture(e.pointerId);moveStick(e)};
@@ -808,12 +820,67 @@ function swimmer(){
  }
  c.restore()
 }
+// The insertion happens in the level, after the briefing (even when skipped).
+const dropTicks=138;
+function deploy(){
+ mode='run';stopPreview();p.drop=0;p.x=244;p.y=-4;p.ground=0;
+}
+function descend(){
+ const u=++p.drop/dropTicks;
+ // Ease out of the crosswind and flare just before the boots touch.
+ p.x=90+154*(1-smoothPhase(u))+12*sin(u*Math.PI);
+ p.y=389-393*(1-u)*(1-.42*u**5);
+ if(p.drop===dropTicks){
+  p.ground=6;p.landed=t;haptic(24);
+  for(let j=0;j<13;j++)dust.push({x:p.x,y:p.y-2,vx:(j-6)*.65,vy:-1-Math.random()*2,ttl:16,col:'#c4a466'})
+ }
+}
+function parachute(){
+ const u=p.drop/dropTicks,fold=p.landed?unit((t-p.landed)/39):0;
+ const x=(p.landed?90:p.x)-12-96*fold,y=(p.landed?389:p.y)-86+78*fold*fold;
+ c.save();
+ if(!fold){
+  c.globalAlpha=u*u*.65;c.fillStyle='#101207';c.beginPath();
+  c.ellipse(p.x,390,13+25*u,4,0,0,7);c.fill();c.globalAlpha=1
+ }
+ c.translate(x,y);c.rotate((.11*sin(u*8)+.14)*u+fold*.7);
+ c.globalAlpha=1-smoothPhase(fold);
+ c.scale(1-.36*fold,1-.93*fold);
+ const ribs=[];
+ for(let i=0;i<=12;i++){
+  const a=(i-6)*Math.PI/12;
+  ribs.push([103*sin(a),-86-13*cos(a)+2*sin(i+u*9),-88-64*cos(a)])
+ }
+ for(const [rx,ry] of ribs){
+  c.beginPath();c.moveTo(rx<0?-3:3,0);c.lineTo(rx,ry);
+  c.strokeStyle='#14180fe0';c.lineWidth=1.6;c.stroke();
+  c.strokeStyle='#fce5a88a';c.lineWidth=.7;c.stroke()
+ }
+ for(let i=0;i<12;i++){
+  const [a,b,h]=ribs[i],[d,e,k]=ribs[i+1],mid=(a+d)/2;
+  const stripe=i===2||i===9;
+  const fabric=gradient(Math.min(h,k)-4,Math.max(b,e)-Math.min(h,k)+8,
+   ...(stripe?['#ffdc88','#ba5924','#69351d','#d48536']:['#b5b887','#626a41','#303b2b','#757851']));
+  c.beginPath();c.moveTo(a,b);c.lineTo(a,h);
+  c.quadraticCurveTo(mid,(h+k)/2-6,d,k);c.lineTo(d,e);
+  c.quadraticCurveTo(mid,(b+e)/2+9,a,b);
+  c.fillStyle=fabric;c.fill();c.strokeStyle='#1a211d';c.lineWidth=1;c.stroke();
+  shape('#151a193d',a,h,a,b,mid,b+1);
+  shape('#fffbc418',mid,(h+k)/2,d,k,d,e)
+ }
+ c.restore();
+ if(!fold&&!p.landed){
+  c.save();c.translate(x,y);c.rotate(.065*sin(u*9)*(1-u));
+  c.shadowColor='#ffda85';c.shadowBlur=3;c.filter='brightness(1.85)';c.drawImage(art.descent,-33,-6,65,98);c.restore()
+ }
+}
 function step(){
  if(opening){stepOpening();return}
  if(deployFade>0&&mode==='run')deployFade--;
  if(mode==='ready'||mode==='run')motion++;
  if(mode!=='run')return;
  t++;if(boss.defeat){advanceFinale();return}
+ if(p.drop<dropTicks){if(jump>0)jump--;descend();return}
  p.inv--;p.cd--;
  const dx=+held('ArrowRight','KeyD')-held('ArrowLeft','KeyA');p.moving=dx;
  if(dx)p.dir=dx;
@@ -829,8 +896,8 @@ function step(){
  daylight=Math.max(daylight,unit(cam/4320));
  if(wasBoss!==(cam>3890))mix();
  if(dx&&p.ground===6&&!p.crouch)advanceStride(abs(p.x-lastX));
- if(held('KeyX')&&p.cd<=0){
-  p.cd=9;haptic(10);fx('shot'+Math.floor(Math.random()*3),.53,p.dir*.14);
+ if((held('KeyX')||autoFire)&&p.cd<=0){
+  p.cd=9;if(!autoFire)haptic(10);fx('shot'+Math.floor(Math.random()*3),.53,p.dir*.14);
   // Down crouches on land and aims below the player in the air.
   const aimY=p.crouch?0:held('ArrowUp')?-1:held('ArrowDown')?1:0;
   const vx=aimY?dx*8:p.dir*11,vy=aimY*(dx?8:11);
@@ -948,30 +1015,73 @@ function waterfall(offset){
 }
 // Small silhouettes cross the open valley and fade into the treeline.
 const flock=[[0,0,1],[-34,-14,.84],[-52,17,.9],[-79,-22,.7],[-99,7,.77]];
+// The visitor dives at the lead bird, banks under it and makes a second pass.
+// Coordinates follow the flock, so camera motion never separates the pair.
+const divePath=[
+ [125,275,-145],[190,162,-89],[238,67,-63],[270,0,-5],
+ [292,-49,25],[317,-72,-3],[340,-32,-35],[357,8,-17],
+ [375,49,7],[405,92,-37],[490,164,-168]
+];
+function swoopAt(d){
+ const i=divePath.findIndex(point=>point[0]>d);
+ const a=divePath[i-1],b=divePath[i],before=divePath[i-2]||a,after=divePath[i+1]||b;
+ const interval=b[0]-a[0],u=(d-a[0])/interval;
+ function axis(k){
+  const v0=interval*(b[k]-before[k])/(b[0]-before[0]);
+  const v1=interval*(after[k]-a[k])/(after[0]-a[0]);
+  return a[k]+(b[k]-a[k])*smoothPhase(u)+u*(1-u)*((1-u)*v0-u*v1)
+ }
+ return [axis(1),axis(2)]
+}
+function bird(x,y,size,bank,flap,alpha){
+ const wrist=-2-3*flap,tip=-2-7*flap,span=13-3*abs(flap);
+ c.save();c.translate(x,y+.85*flap);c.scale(size,size);
+ c.rotate(bank);c.globalAlpha=alpha;c.fillStyle='#132025';
+ for(const side of [-1,1]){
+  c.save();c.scale(side,1);c.beginPath();c.moveTo(0,0);
+  c.quadraticCurveTo(4,wrist-2,span,tip);
+  c.quadraticCurveTo(7,wrist+2,1,1.6);c.closePath();c.fill();c.restore()
+ }
+ c.beginPath();c.ellipse(0,.5,3.4,1.25,-.1,0,Math.PI*2);c.fill();
+ c.restore()
+}
 function valleyBirds(offset){
  for(const far of [true,false]){
-  const direction=far?-1:1;
-  const distance=(motion*(far?.49:.83)+(far?60:345))%790;
+  const travel=motion*(far?.49:.83)+(far?60:105);
+  const d=travel%790,clash=!far&&Math.floor(travel/790)%2===0&&d>=125&&d<490;
+  const scatter=clash?smoothPhase((d-254)/43)*smoothPhase((482-d)/94):0;
+  const flurry=clash?Math.max(unit(1-abs(d-270)/24),unit(1-abs(d-357)/24)):0;
   for(let i=0;i<(far?3:flock.length);i++){
    const [dx,dy,size]=flock[i],phase=motion*.022+i*1.7;
-   const x=(far?1090:445)+direction*(distance+dx+4*sin(phase));
-   const opacity=unit((x-487)/107)*unit((1010-x)/125);
-   if(!opacity||x-offset<-20||x-offset>980)continue;
-   const y=(far?63:114)+dy+13*sin(distance*.014)+4*sin(phase);
-   const scale=size*(far?.56:.87);
-   // Fold the wingtips on the upstroke, then hold them open for the glide.
-   const beat=motion*(.36+i*.012)+i*8;
-   const flap=unit(.45+1.6*sin(phase*.78))*sin(beat);
-   const wrist=-2-3*flap,tip=-2-7*flap,span=13-3*abs(flap);
-   c.save();c.translate(x-offset,y+.85*flap);c.scale(scale*direction,scale);
-   c.rotate(.14*sin(phase));c.globalAlpha=opacity*(far?.54:.8);c.fillStyle='#182426';
-   for(const side of [-1,1]){
-    c.save();c.scale(side,1);c.beginPath();c.moveTo(0,0);
-    c.quadraticCurveTo(4,wrist-2,span,tip);
-    c.quadraticCurveTo(7,wrist+2,1,1.6);c.closePath();c.fill();c.restore()
+   let x=(far?1090:445)+(far?-1:1)*(d+dx+4*sin(phase));
+   let y=(far?63:114)+dy+13*sin(d*.014)+4*sin(phase);
+   let bank=.14*sin(phase);
+   if(clash&&i===0){
+    const [sx,sy]=swoopAt(d);
+    const visibility=unit((d-125)/34)*unit((490-d)/45);
+    bird(x+sx-offset,y+sy,1.24,.83*sin((d-291)*.046),sin(motion*.46)*(.48+.52*flurry),visibility*.96);
+    // The leader ducks, circles back up to meet the intruder, then breaks away.
+    const dodge=unit(1-abs(d-297)/28),counter=unit(1-abs(d-357)/31);
+    y+=37*smoothPhase(dodge)-16*smoothPhase(counter);
+    x+=10*counter;bank+=scatter*.72*sin((d-297)*.063);
+    for(const hit of [270,357]){
+     const age=d-hit;
+     if(age<0||age>69)continue;
+     for(let j=0;j<6;j++){
+      c.save();c.translate(445+hit-offset+sin(j*37)*age*.66,hit===270?102+age*.95:90+age*.85);
+      c.rotate(j+age*.19);c.globalAlpha=.76*(1-age/69);
+      c.fillStyle=j%3?'#182025':'#fff3ce';c.beginPath();c.ellipse(0,0,2.6,.82,0,0,7);c.fill();c.restore()
+     }
+    }
+   }else if(scatter){
+    x-=scatter*(22+12*i);y+=scatter*(i%2?-1:1)*(22+7*i);
+    bank+=scatter*.35*sin(phase)
    }
-   c.beginPath();c.ellipse(0,.5,3.4,1.25,-.1,0,Math.PI*2);c.fill();
-   c.restore()
+   const opacity=unit((x-487)/107)*unit((1010-x)/125);
+   if(!opacity||x-offset<-24||x-offset>984)continue;
+   const beat=motion*(.36+i*.012)+i*8;
+   const flap=unit(.45+1.6*sin(phase*.78)+scatter)*sin(beat+flurry*3);
+   bird(x-offset,y,size*(far?.56:.87),bank,flap,opacity*(far?.54:.85))
   }
  }
 }
@@ -1337,6 +1447,8 @@ function drone(f){
  c.restore()
 }
 function render(){
+ const active=touchMode&&mode==='run';
+ if(canvas.classList?.contains('playing')!==active)canvas.classList?.toggle('playing',active);
  if(opening){drawBriefing();return}
  sky();
  const finaleAge=boss.defeat?t-boss.defeat:0;
@@ -1361,7 +1473,10 @@ function render(){
  for(const f of foes)if(f.hp>0&&abs(f.x-cam-480)<600)drone(f);
  for(const f of foes)if(f.destroyedAt&&abs(f.x-cam-480)<650)enemyBlast(f,t-f.destroyedAt);
  if(boss.defeat)drawFinale();
- if(p.swim)swimmer();else if(!boss.exited)runner();
+ if(p.drop<dropTicks||t-p.landed<39)parachute();
+ if(p.drop===dropTicks){
+  if(p.swim)swimmer();else if(!boss.exited)runner()
+ }
  if(boss.hp>0&&boss.fire)drawFireball(boss.fire);
  c.save();c.globalCompositeOperation='lighter';
  for(const b of bolts){
