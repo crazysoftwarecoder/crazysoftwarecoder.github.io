@@ -298,14 +298,35 @@ document.addEventListener('visibilitychange',()=>{
 });
 el('pause').onclick=e=>{unlock();if(opening){press(opening.phase==='film'?'KeyP':'Enter');e.target.blur();return}if(mode==='ready')mode='run';pause();e.target.blur()};
 el('reset').onclick=e=>{unlock();start();deploy();e.target.blur()};
-// iPhone browsers can also deliver native pinch gestures between controls.
-function guardLandscapeZoom(event){
- if(mode==='run'&&touchMode&&window.matchMedia('(orientation:landscape) and (max-height:600px)').matches&&event.cancelable){
-  event.preventDefault()
+// Cover the whole Play page, including the briefing, pause and gaps between controls.
+// Keep ordinary scrolling outside the stage and restore the original viewport on rotation.
+if(window.matchMedia){
+ const landscape=window.matchMedia('(orientation: landscape) and (any-pointer: coarse)');
+ const viewport=document.querySelector('meta[name="viewport"]'),original=viewport.content;
+ function syncZoom(){
+  viewport.content=landscape.matches?original+', maximum-scale=1, user-scalable=no':original;
+  document.documentElement.classList.toggle('gorge-landscape',landscape.matches)
  }
-}
-for(const type of ['gesturestart','gesturechange']){
- document.addEventListener(type,guardLandscapeZoom,{capture:true,passive:false})
+ syncZoom();
+ landscape.addEventListener('change',syncZoom);
+ window.addEventListener('pageshow',syncZoom);
+ // WebKit can ignore viewport limits. Cancel native zoom without dropping pointer input.
+ const capture={capture:true,passive:false};
+ function blockZoom(event){
+  if(landscape.matches&&event.cancelable)event.preventDefault()
+ }
+ for(const type of ['gesturestart','gesturechange','gestureend','dblclick']){
+  document.addEventListener(type,blockZoom,capture)
+ }
+ document.addEventListener('touchmove',event=>{
+  if(event.touches.length>1)blockZoom(event)
+ },capture);
+ let lastTap=-Infinity;
+ document.addEventListener('touchend',event=>{
+  if(!landscape.matches||event.touches.length||event.target.closest('button,a,input,label'))return;
+  if(event.timeStamp-lastTap<350)blockZoom(event);
+  lastTap=event.timeStamp
+ },capture)
 }
 const fireSwitch=el('autoFire');
 let autoFire=false,touchMode=false;
