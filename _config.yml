@@ -8,8 +8,8 @@ name: Ashwanth Fernando
 # Short bio or description (displayed in the header)
 description: Software engineer with an interest in building large scale distributed systems, data engineering and generative AI
 
-# URL of your avatar or profile pic (you could use your GitHub profile pic)
-avatar: https://raw.githubusercontent.com/crazysoftwarecoder/crazysoftwarecoder.github.io/main/images/portrait.png
+# Image shown in link previews (WhatsApp, Slack, LinkedIn, X) when a page has no image of its own
+avatar: https://crazysoftwarecoder.github.io/images/af-logo.png
 
 #
 # Flags below are optional

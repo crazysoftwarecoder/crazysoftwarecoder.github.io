@@ -27,6 +27,9 @@
     <meta property="og:image" content="{{ site.url }}{{ site.baseurl }}{{ page.image }}" />
     {% elsif site.avatar %}
     <meta property="og:image" content="{{ site.avatar }}" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="1200" />
+    <meta property="og:image:alt" content="AF" />
     {% endif %}
     {% else %}
     <meta property="og:type" content="website" />
@@ -35,12 +38,15 @@
     <meta property="og:description" content="{{ site.description }}" />
     {% if site.avatar %}
     <meta property="og:image" content="{{ site.avatar }}" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="1200" />
+    <meta property="og:image:alt" content="AF" />
     {% endif %}
     {% endif %}
     
     <!-- Twitter Card -->
     {% if page.title %}
-    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:card" content="{% if page.image %}summary_large_image{% else %}summary{% endif %}" />
     <meta name="twitter:title" content="{{ page.title | escape }}" />
     {% if page.excerpt %}
     <meta name="twitter:description" content="{{ page.excerpt | strip_html | truncatewords: 30 }}" />
