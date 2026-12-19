@@ -43,17 +43,16 @@ function unlock(){
    wash+=((Math.random()*2-1)-wash)*(.11+.35*u);
    spray[i]=wash*Math.min(1,u*45)*(1-u)**2*(1+.32*sin(u*39))
   }
-  const files=['shot0','shot1','shot2','land','leap','spark','enemy','blast','cell','current','sentinel'];
+  const files=['shot0','shot1','shot2','land','leap','spark','enemy','blast','cell','gorge','warden'];
   Promise.all(files.map(async name=>{
-    let ext=['current','sentinel'].includes(name)?'mp3':'wav';
-    const res=await fetch('/assets/audio/'+name+'.'+ext);
+    let ext=['gorge','warden'].includes(name)?'mp3':'wav';
+    const res=await fetch('/assets/audio/'+name+'.'+ext+(ext==='mp3'?'?v=2':''));
     if(!res.ok)throw Error(name);
     bank[name]=await audio.decodeAudioData(await res.arrayBuffer())
   })).then(()=>{
-    const at=audio.currentTime+.05;
-    for(const name of ['current','sentinel']){
-      const src=audio.createBufferSource(),bus=audio.createGain();src.buffer=bank[name];src.loop=true;src.loopEnd=32;
-      bus.gain.value=0;src.connect(bus).connect(musicBus);src.start(at);stem.push(bus)
+    for(const name of ['gorge','warden']){
+      const bus=audio.createGain();bus.gain.value=0;bus.connect(musicBus);
+      stem.push({name,bus,source:null})
     }
     mix()
   }).catch(err=>{el('note').textContent='Audio unavailable. Reload to retry.';console.error(err)})
@@ -69,8 +68,19 @@ function levels(){
 function mix(){
  if(!audio)return;
  const fading=mode==='run'&&boss.defeat&&t-boss.defeat>=boss.titleAt;
- let on=(mode==='run'&&!fading)||preview, danger=mode==='run'&&cam>3890;
- stem.forEach((b,i)=>b.gain.setTargetAtTime(on&&(i===Number(danger))?1:0,audio.currentTime,fading?.42:on?.32:.055))
+ let on=(mode==='run'&&!fading)||preview, danger=mode==='run'&&cam>=4200;
+ stem.forEach((track,i)=>{
+  const active=on&&i===Number(danger);
+  if(active&&!track.source){
+   const src=audio.createBufferSource();
+   src.buffer=bank[track.name];src.loop=true;src.loopEnd=32;
+   src.connect(track.bus);src.start();track.source=src
+  }
+  track.bus.gain.setTargetAtTime(active?1:0,audio.currentTime,fading?.42:on?.09:.055);
+  if(!active&&track.source){
+   track.source.stop(audio.currentTime+(fading?2:.38));track.source=null
+  }
+ })
 }
 function fx(name,vol=1,pan=0,speed=1){
  if(!audio||!bank[name])return;
@@ -1003,13 +1013,13 @@ function step(){
  p.crouch=held('ArrowDown')&&p.ground===6;
  const halfHeight=p.swim?12:p.crouch?26:35;
  const centerY=p.swim?river.surface-11:p.y-halfHeight;
- const wasBoss=cam>3890;
+ const wasBoss=cam>=4200;
  cam=Math.max(0,Math.min(4320,Math.max(p.x-320,Math.min(cam,p.x-160))));
  daylight=Math.max(daylight,unit(cam/4320));
  if(cam>=3990&&strikeAt===Infinity)strikeAt=t;
  if(t===strikeAt+22)fx('blast',.62,-.3,.36);
  if(t===strikeAt+41)fx('blast',.32,.35,.24);
- if(wasBoss!==(cam>3890))mix();
+ if(wasBoss!==(cam>=4200))mix();
  if(p.crouch){
   p.moving=p.x!==lastX?dx:0;
   if(p.moving)p.crawl=(p.crawl+abs(p.x-lastX))%crawlLength
