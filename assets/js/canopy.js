@@ -1,6 +1,9 @@
 (()=>{
 'use strict';
 const el=id=>document.getElementById(id), canvas=el('game'), c=canvas.getContext('2d');
+// Keep collision and drawing coordinates in the original 960 × 480 space.
+const resolution=Math.min(2,Math.max(1,Math.ceil((canvas.clientWidth||960)*(window.devicePixelRatio||1)/960)));
+canvas.width=960*resolution;canvas.height=480*resolution;c.scale(resolution,resolution);
 let seed=22;
 function rand(){seed=seed*16807%2147483647;return seed/2147483647}
 const sin=Math.sin,cos=Math.cos,abs=Math.abs,round=Math.round;
@@ -775,7 +778,7 @@ function drawRiver(){
  const width=right-left;
  c.save();c.translate(left,0);
  // Reflections ripple independently of the distant jungle.
- const bg=art.bg;
+ const bg=art.temple;
  for(let j=0;j<32;j++){
   const shift=7*sin(motion*.045+j*.86)+3*sin(motion*.09+j*3);
   c.drawImage(bg,bg.width*(.2+shift/1440),bg.height*(.835+j*.0046),bg.width*.56,bg.height*.005,0,surface+j*2,width,2)
@@ -1175,13 +1178,43 @@ function valleyLight(offset,skyDrop=0){
  glow(sunX,sunY,44,'#ffe38e');circle(sunX,sunY,13,'#fff0b4cf');
  c.restore()
 }
-function sky(){
- const offset=cam*.105;
- c.drawImage(art.bg,-offset,-142,1440,720);
- waterfall(offset);
- valleyLight(offset);
+function templeSky(){
+ const offset=cam*.073,dusk=smoothPhase((daylight-.48)/.52),noon=sin(daylight*Math.PI);
+ const sun=604-offset;
+ c.drawImage(art.temple,-offset,-78,1280,640);
+ c.save();c.translate(-offset-51,-4);c.scale(.87,1.05);waterfall(0);c.restore();
+ c.save();c.globalCompositeOperation='multiply';
+ c.globalAlpha=.52*noon;
+ box(0,0,960,480,gradient(0,480,'#9bddff','#dbffff','#b8f1f7'));
+ c.globalAlpha=dusk;
+ box(0,0,960,480,gradient(0,480,'#db838a','#ac6685','#624771'));
+ c.restore();
+ box(0,0,960,480,gradient(0,480,'#00203412','#00232605','#051e28a8','#021923ca'));
+ c.save();c.globalCompositeOperation='screen';
+ glow(sun,108,228,'#ffb95052');
+ for(let i=0;i<9;i++){
+  const x=sin(i*133+motion*.002)*350;
+  c.save();c.translate(sun,108);c.rotate(.77+.36*sin(i*21)+.012*sin(motion*.012+i));
+  const beam=c.createLinearGradient(-34,0,34,0);
+  beam.addColorStop(0,'#ffcf7500');beam.addColorStop(.5,'#ffd69918');beam.addColorStop(1,'#ffcf7500');
+  c.globalAlpha=.55+.42*sin(i+motion*.018);
+  box(-34,0,68,700,beam);c.restore();
+  c.save();c.translate(460+x-offset*.36,279+sin(i*137+motion*.005)*69);
+  c.scale(1,.19);glow(0,0,205,'#a9dcda31');c.restore()
+ }
+ c.restore();
  valleyBirds(offset);
- box(0,0,960,480,gradient(0,480,'#0c171629','#14353118','#03191366'));
+ for(let i=0;i<5;i++){
+  const x=i*976-32-cam*.49;
+  if(x<-430||x>1390)continue;
+  for(const side of [-1,1]){
+   c.save();c.translate(x,-39+sin(i*41)*12);c.scale(side,1);
+   c.rotate(.011*sin(motion*.017+i));c.drawImage(art.bough,0,0,404,185);c.restore()
+  }
+ }
+}
+function sky(){
+ templeSky();
  c.save();c.globalCompositeOperation='screen';
  for(let i=0;i<80;i++){
  const x=((i*91.34+sin(i+t*.007)*36-cam*.78)%1000+1000)%1000;
@@ -1216,6 +1249,10 @@ function island(x,y,w){
    box(u,0,3,y+8,'#292515');box(u,0,1,y,'#a1915b')
   }
   c.drawImage(art.rock,x,y-12,w,54);
+  for(const a of [x+15,x+w-15]){
+   for(let n=0;n<y;n+=6)shape('#bca57795',a,n,a+3,n+3,a+3,n+5,a,n+2);
+   for(let j=0;j<4;j++)box(a-3,y-6+j*3,9,3,gradient(y-6+j*3,3,'#cfab76','#372314'))
+  }
   for(const u of [x+15,x+w-15])for(let i=0;i<3;i++)box(u-4+i*3,y+3,2,21,'#3c3420')
  }
 }
@@ -1306,7 +1343,10 @@ function runner(){
   c.translate(0,-41);c.rotate(p.dir*p.spin*2*Math.PI*u*u*(3-2*u));c.translate(0,41)
  }
  if(p.inv>0&&p.inv%8<4)c.globalAlpha=.47;
- c.shadowColor='#ffde8a';c.shadowBlur=4;c.shadowOffsetX=-1;
+ if(p.ground===6){
+  c.save();c.scale(1,.12);glow(0,0,47,'#020706ed');c.restore()
+ }
+ c.shadowColor='#ffc36d';c.shadowBlur=3;c.shadowOffsetX=p.x-cam<604-cam*.073?1:-1;
  let flashX,flashY;
  if(p.crouch){
   // Anchor the rear knee and forward boot to the same ground line.
@@ -1335,6 +1375,48 @@ function runner(){
  c.restore()
 }
 // Joint and fracture outlines use a 548-square reference frame on the original art.
+// Trace toward the upper-left sun through a shallow relief inferred from
+// the armour. Bake visibility once. Keep the shiny facets in each limb's space.
+function sunlightMap(body,layer){
+ const data=body.getImageData(0,0,548,548)?.data;
+ if(!data)return null;
+ const size=548,H=new Float32Array(size*size),facets=[];
+ for(let i=0;i<H.length;i++){
+  const j=i*4;
+  if(data[j+3]>120)H[i]=6+(data[j]+2*data[j+1]+data[j+2])*.033
+ }
+ for(let y=3;y<size-3;y+=2)for(let x=3;x<size-3;x+=2){
+  const i=y*size+x,j=i*4;
+  if(!H[i]||data[j]<42||data[j+1]<data[j]*.48)continue;
+  let shade=0;
+  for(let d=2;d<=24&&x>=d&&y>=d;d+=2)
+   shade=Math.max(shade,H[i-d-round(d*.42)*size]-H[i]-d*.42);
+  const nx=(H[i-3]-H[i+3])*.12,ny=(H[i-3*size]-H[i+3*size])*.12;
+  const shine=unit((data[j]-35)/124)*(1-.84*unit(shade*.32));
+  const edge=!H[i-3]||!H[i-3*size];
+  facets.push([x,y,nx,ny,shine,edge])
+ }
+ const light=layer(274),ctx=light.getContext('2d'),pixels=ctx.createImageData(274,274);
+ return {facets,light,ctx,pixels}
+}
+function reflectSun(rig,b,spread,phase){
+ const map=rig.sun;
+ if(!map)return;
+ const {facets,light,ctx,pixels}=map,rgba=pixels.data;
+ const elevation=Math.atan2(b.y-108,b.x-cam-(604-cam*.073));
+ const drift=.15*sin(phase)+.07*sin(phase*2);
+ rgba.fill(0);
+ for(const [x,y,nx,ny,shine,edge] of facets){
+  const tilt=spread*(x<274?-1:1)*unit((y-150)/130);
+  const dx=nx+.53+drift+tilt,dy=ny+elevation-.08+tilt;
+  const band=unit(1-abs(x*.56+y-274-125*sin(phase-.45))/136);
+  const spec=1/(1+13*(dx*dx+dy*dy));
+  const amount=shine*((edge?.57:.12)+band*.6+spec*spec*3.8);
+  const k=((y>>1)*274+(x>>1))*4;
+  rgba[k]=255;rgba[k+1]=154+amount*55;rgba[k+2]=61+amount*69;rgba[k+3]=255*amount
+ }
+ ctx.putImageData(pixels,0,0)
+}
 let wardenRig;
 function buildWarden(){
  const layer=(size=548)=>{
@@ -1343,6 +1425,7 @@ function buildWarden(){
  };
  const shell=layer(),body=shell.getContext('2d');
  body.drawImage(art.warden,0,0,548,548);
+ const sun=sunlightMap(body,layer);
  function cut(source,outline,right=false){
   const part=layer(),dest=part.getContext('2d');
   dest.save();dest.beginPath();
@@ -1361,7 +1444,7 @@ function buildWarden(){
   cut(arms[1],[[0,307],[20,312],[32,295],[38,318],[53,305],[59,322],[90,317],[90,455],[0,455]],true),
   cut(shell,[[0,0],[130,0],[124,64],[105,88],[108,117],[85,104],[84,129],[61,123],[48,153],[34,147],[32,175],[0,192]])
  ];
- return {shell,arms,legs,fragments,frame:layer(748)}
+ return {sun,lit:layer(),shell,arms,legs,fragments,frame:layer(748)}
 }
 const wounds=[[102,415],[512,310],[74,123]];
 function breakArmor(b,stage){
@@ -1377,9 +1460,18 @@ function drawWarden(b){
  const spread=.15*sin(phase-.7)+.055*sin(phase*2)+.09*(b.rage?1:0);
  const recoil=age<22?sin(age*.53)*.14*(1-age/22):0;
  g.clearRect(0,0,748,748);g.save();g.translate(100,100);
+ reflectSun(rig,b,spread,phase);
+ function plate(sprite){
+  if(!rig.sun){g.drawImage(sprite,0,0);return}
+  const m=rig.lit.getContext('2d');
+  m.clearRect(0,0,548,548);m.drawImage(sprite,0,0);
+  m.globalCompositeOperation='source-atop';
+  m.drawImage(rig.sun.light,0,0,548,548);
+  m.globalCompositeOperation='source-over';g.drawImage(rig.lit,0,0)
+ }
  function section(sprite,stage){
-  g.drawImage(sprite,0,0);
-  if(damage<stage){g.drawImage(rig.fragments[stage-1],0,0);return}
+  plate(sprite);
+  if(damage<stage){plate(rig.fragments[stage-1]);return}
   const [x,y]=wounds[stage-1];
   g.save();g.translate(x,y);
   const flare=age<24&&b.broken===stage?1-age/24:0;
@@ -1403,14 +1495,27 @@ function drawWarden(b){
    g.translate(x,y);g.rotate(-side*angle);g.translate(-x,-y)
   }
   g.save();hinge(274+side*138,307,spread*1.45+.06*cos(phase*3+i)+recoil-.34*collapse);
-  if(i)g.drawImage(rig.legs[i],0,0);else section(rig.legs[i],1);
+  if(i)plate(rig.legs[i]);else section(rig.legs[i],1);
   g.restore();
   g.save();hinge(274+side*133,181,.09+.76*spread+.038*sin(phase*3+i)+recoil+.23*collapse);
-  if(i)section(rig.arms[i],2);else g.drawImage(rig.arms[i],0,0);
+  if(i)section(rig.arms[i],2);else plate(rig.arms[i]);
   g.restore()
  }
  g.restore();
  c.drawImage(rig.frame,-187,-187,374,374);
+ // Narrow glints on the polished crown and shoulder bevels.
+ const angle=Math.atan2(b.y-108,b.x-cam-(604-cam*.073));
+ for(const [x,y,offset,stage] of [[-85,-103,.2,3],[-31,-99,1.5,4],[52,-85,2.8,4],[100,-93,4.1,4],[-8,-81,5.3,4]]){
+  if(damage>=stage)continue;
+  const intensity=Math.pow(Math.max(0,cos(phase-offset)),24)*(1-collapse);
+  if(intensity<.015)continue;
+  c.save();c.filter='none';c.shadowBlur=0;c.globalCompositeOperation='lighter';
+  c.translate(x,y);c.rotate(angle*.35);c.globalAlpha*=intensity;
+  glow(0,0,27,'#ff9e47aa');
+  c.save();c.scale(1,.065);glow(0,0,44,'#ffca85');c.restore();
+  c.save();c.scale(.1,1);glow(0,0,15,'#ffeac4');c.restore();
+  glow(0,0,6,'#fffde4');c.restore()
+ }
  if(age<56){
   const i=b.broken-1,[x,y]=wounds[i],dir=i===1?1:-1;
   c.save();c.filter='none';c.shadowBlur=0;c.globalAlpha=unit((56-age)/18);
@@ -1557,9 +1662,24 @@ function render(){
  }
  for(const d of dust)circle(d.x,d.y,d.ttl*.09,d.col);
  c.restore();c.restore();
+ c.save();c.globalCompositeOperation='screen';
+ if(p.cd>5)glow(p.x-cam+p.dir*23,p.y-(p.crouch?37:55),87,'#ff902640');
+ for(const f of foes)if(f.destroyedAt&&t-f.destroyedAt<22){
+  c.globalAlpha=unit(1-(t-f.destroyedAt)/22);
+  glow(f.x-cam,f.y,172,'#ff8e3266')
+ }
+ c.restore();
  for(let i=0;i<22;i++){
   const x=i*351-136-cam*1.32;
   if(x>-350&&x<980&&(x+cam+145<river.left||x+cam+145>river.right))fern(x,423+28*sin(i*9),295,148,i*351-136)
+ }
+ for(let i=0;i<10;i++){
+  const x=i*708-115-cam*1.43;
+  if(x<-500||x>1290)continue;
+  for(const side of [-1,1]){
+   c.save();c.translate(x,543);c.scale(side,-1);c.rotate(.02*sin(motion*.024+i));
+   c.drawImage(art.bough,0,0,320,133);c.restore()
+  }
  }
  let shade=c.createRadialGradient(480,244,170,480,244,555);
  shade.addColorStop(0,'#00000000');shade.addColorStop(1,'#020f0b64');
@@ -1592,7 +1712,7 @@ let last=0,acc=0;
 function loop(now){acc+=Math.min(80,now-last);last=now;while(acc>=1000/60){step();acc-=1000/60}render();requestAnimationFrame(loop)}
 start();
 box(0,0,960,480,dark);label('LOADING RIVER GORGE',480,240,16,'white','center');
-Promise.all(['actor','kneel','descent','fern','drone','bg','rock','warden','tank'].map(name=>{
- const image=art[name]=new Image();image.src='/assets/gorge/'+name+'.png';return image.decode()
+Promise.all(['actor','kneel','descent','fern','drone','bg','rock','warden','tank','temple','bough'].map(name=>{
+ const image=art[name]=new Image();image.src='/assets/gorge/'+name+(['temple','bough'].includes(name)?'.webp':'.png');return image.decode()
 })).then(()=>{start();openBriefing();requestAnimationFrame(loop)}).catch(()=>el('note').textContent='Unable to load the stage. Reload to retry.');
 })();
