@@ -3,24 +3,25 @@ layout: default
 ---
 <div class="journal">
 <header class="mast">
-<h1>Always Distributed<span>.</span></h1>
-<div class="strap"><span>Essays on distributed systems, data engineering and AI</span><a href="/feed.xml">RSS ↗</a></div>
+<h1>Always <em>Distributed</em><span>.</span></h1>
+<div class="strap"><span>Essays on distributed systems, data engineering and AI</span><a href="{{ '/feed.xml' | relative_url }}">RSS ↗</a></div>
 </header>
 {% assign post = site.posts.first %}
 <a class="feature" href="{{ post.url | relative_url }}">
-<img src="/assets/terrain.svg" alt="" width="640" height="420">
-<div>
-<div class="label"><b>Latest essay</b> &nbsp; / &nbsp; {{ post.date | date: "%d %b %Y" }}</div>
+{% if post.slug contains "rtx-4080" %}<img src="{{ '/assets/silicon.webp' | relative_url }}" alt="" fetchpriority="high">{% else %}<img src="{{ '/assets/terrain.svg' | relative_url }}" alt="">{% endif %}
+<div class="lead">
+<div class="label"><b>Latest essay</b> · {{ post.date | date: "%d %b %Y" }} · {% include reading.html story=post %}</div>
 <h2>{{ post.title }}</h2>
 <p>{{ post.excerpt | strip_html }}</p>
 <strong>Read essay &nbsp; →</strong>
 </div>
 </a>
-<h2 class="label archive">Earlier writing</h2>
+<h2 class="archive">Earlier writing</h2>
 {% for post in site.posts offset:1 %}
 <a class="entry" href="{{post.url | relative_url}}">
-<time class="label">{{post.date | date: "%d %b %Y"}}</time>
-<h3>{{post.title}}</h3>
-<span>↗</span></a>
+<time class="label" datetime="{{ post.date | date_to_xmlschema }}">{{post.date | date: "%d %b %Y"}}</time>
+<div><h3>{{post.title}}</h3>
+<small>{{ post.tags | slice: 0, 2 | join: ' / ' | upcase }} &nbsp; · &nbsp; {% include reading.html story=post %}</small></div>
+<span aria-hidden="true">↗</span></a>
 {% endfor %}
 </div>
