@@ -46,7 +46,7 @@ function unlock(){
   const files=['shot0','shot1','shot2','land','leap','spark','enemy','blast','cell','gorge','warden'];
   Promise.all(files.map(async name=>{
     let ext=['gorge','warden'].includes(name)?'mp3':'wav';
-    const res=await fetch('/assets/audio/'+name+'.'+ext+(ext==='mp3'?'?v=2':''));
+    const res=await fetch('/assets/audio/'+name+'.'+ext+(ext==='mp3'?'?v=4':''));
     if(!res.ok)throw Error(name);
     bank[name]=await audio.decodeAudioData(await res.arrayBuffer())
   })).then(()=>{
@@ -73,7 +73,7 @@ function mix(){
   const active=on&&i===Number(danger);
   if(active&&!track.source){
    const src=audio.createBufferSource();
-   src.buffer=bank[track.name];src.loop=true;src.loopEnd=32;
+   src.buffer=bank[track.name];src.loop=true;src.loopEnd=src.buffer.duration;
    src.connect(track.bus);src.start();track.source=src
   }
   track.bus.gain.setTargetAtTime(active?1:0,audio.currentTime,fading?.42:on?.09:.055);
