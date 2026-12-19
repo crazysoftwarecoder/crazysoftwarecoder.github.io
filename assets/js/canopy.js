@@ -276,7 +276,7 @@ function start(){
   voice.stop();voice=null;
   actionBus.gain.cancelScheduledValues(audio.currentTime);actionBus.gain.value=1
  }
- daylight=0;firstBlast=Infinity;cam=t=score=jump=0;mode='ready';stopPreview();keys.clear();checkpoint=[90,389];p={x:90,y:389,drop:dropTicks,crawl:0,stride:0,v:0,hp:6,dir:1,inv:0,ground:6,cd:0};
+ strikeAt=Infinity;daylight=0;firstBlast=Infinity;cam=t=score=jump=0;mode='ready';stopPreview();keys.clear();checkpoint=[90,389];p={x:90,y:389,drop:dropTicks,crawl:0,stride:0,v:0,hp:6,dir:1,inv:0,ground:6,cd:0};
  foes=[ [500,252],[795,327],[1010,190],[1250,348],[1530,235],[1830,305],[2000,192],[2700,344],[2950,298],[3200,202],[3570,242],[3950,318],[4170,206],[4460,342] ].map(([x,y],i)=>({x,y,base:y,hp:2,cd:85+i%4*20}));
  boss={x:5040,y:275,hp:64,cd:90,big:true,age:0,fire:null,round:0};foes.push(boss);for(const [x,y] of [[410,389],[980,361],[1500,390],[1940,345],[3170,348],[4060,358]])foes.push({x,y:y+18,base:y,hp:5,cd:90,tank:true,rise:0});bolts=[];dust=[];cells=[[935,202],[1410,228],[2500,265],[3060,195],[3540,245],[4050,201],[4560,235]];
  el('pause').textContent='Pause';el('note').textContent='Cross the river gorge and disable the sentinel. Collect gold cells to restore health.'
@@ -773,6 +773,57 @@ function moveRunner(dx){
   if(p.y>466)hit(true)
  }
 }
+// Ambient animals use the scenery clock, independent of combat and checkpoints.
+function monkeyTree(x,y,side,offset){
+ if(x<cam-220||x>cam+1180)return;
+ c.save();c.translate(x,y);c.scale(side,1);
+ // The crown and trunk share one atlas with the animals.
+ c.save();c.translate(-70,-336);c.scale(.28,.28);
+ c.beginPath();
+ for(const [u,v] of [[0,0],[870,0],[870,313],[767,430],[764,780],[460,810],[460,1140],[544,1254],[0,1254]])c.lineTo(u,v);
+ c.closePath();c.clip();c.drawImage(art.fauna,0,0);c.restore();
+ const tick=(motion+offset)%540;
+ const down=unit((tick-228)/44),up=unit((tick-406)/48);
+ const ground=down-up,hop=sin(Math.PI*ground);
+ const mx=83+(offset?5:56)*ground+10*hop,my=-142+140*ground-52*hop;
+ const turn=tick>340&&tick<506?-1:1;
+ c.save();c.translate(mx,my);c.scale(turn,1);
+ if(!hop||ground===1){
+  c.save();c.scale(1,.2);glow(0,0,24,'#100804e0');c.restore()
+ }
+ const swing=sin(motion*.043+offset);
+ c.rotate(.035*swing+.19*hop*(down<1?1:-1));
+ c.beginPath();c.moveTo(-9,-11);
+ c.bezierCurveTo(-36,-12,-21,26-31*ground,-43+swing*9,26-39*ground);
+ c.bezierCurveTo(-56+swing*9,26-39*ground,-55+swing*9,12-38*ground,-47+swing*9,15-38*ground);
+ c.lineCap='round';c.lineWidth=5;c.strokeStyle='#301e13';c.stroke();
+ c.lineWidth=2.5;c.strokeStyle='#966334';c.stroke();
+ c.scale(1,1+.018*sin(motion*.082+offset)+.07*hop);
+ c.beginPath();
+ for(const [u,v] of [[-17,0],[-17,-25],[-9,-35],[-9,-48],[18,-48],[18,0]])c.lineTo(u,v);
+ c.closePath();c.clip();
+ c.drawImage(art.fauna,775,90,450,624,-17,-48,35,49);
+ c.restore();c.restore()
+}
+function shoal(width,surface){
+ c.save();c.beginPath();c.rect(0,surface+1,width,60);c.clip();
+ for(let i=0;i<16;i++){
+  const dir=i%2?1:-1,phase=motion*.065+i*7;
+  const path=(motion*(i%2?1.14:.89)+Math.floor(i/6)*316+i*27)% (width+90)-45;
+  let x=dir>0?path:width-path;
+  const near=p.swim?unit(1-abs(p.x-river.left-x)/145):0;
+  x+=dir*near*35;
+  const y=surface+12+i*17%34+5*sin(phase*.34)+near*9;
+  const w=32+i%4*5,beat=sin(phase*3.8);
+  c.save();c.translate(x,y);c.scale(dir,1);c.rotate(.09*cos(phase*.34));
+  c.globalAlpha=1-(y-surface)*.004;
+  const tail=w*(.19+.05*beat);
+  c.drawImage(art.fauna,531,828,137,315,-w*.31-tail,-w*.22,tail+.6,w*.44);
+  c.drawImage(art.fauna,668,828,568,315,-w*.31,-w*.22,w*.81,w*.44);
+  c.restore()
+ }
+ c.restore()
+}
 function drawRiver(){
  const {left,right,surface,span,count,deck}=river;
  const width=right-left;
@@ -783,7 +834,10 @@ function drawRiver(){
   const shift=7*sin(motion*.045+j*.86)+3*sin(motion*.09+j*3);
   c.drawImage(bg,bg.width*(.2+shift/1440),bg.height*(.835+j*.0046),bg.width*.56,bg.height*.005,0,surface+j*2,width,2)
  }
+
  box(0,surface,width,65,gradient(surface,65,'#67c5bf47','#06343865','#02181dc9'));
+ shoal(width,surface);
+ box(0,surface,width,62,gradient(surface,62,"#135f6a18","#012d3b60"));
  box(0,surface,width,2,'#c2ece6ad');
  for(let j=0;j<100;j++){
   const x=(j*137+motion*(.23+.1*(j%4)))%width;
@@ -937,6 +991,9 @@ function step(){
  const wasBoss=cam>3890;
  cam=Math.max(0,Math.min(4320,Math.max(p.x-320,Math.min(cam,p.x-160))));
  daylight=Math.max(daylight,unit(cam/4320));
+ if(cam>=3990&&strikeAt===Infinity)strikeAt=t;
+ if(t===strikeAt+22)fx('blast',.62,-.3,.36);
+ if(t===strikeAt+41)fx('blast',.32,.35,.24);
  if(wasBoss!==(cam>3890))mix();
  if(p.crouch){
   p.moving=p.x!==lastX?dx:0;
@@ -1334,18 +1391,12 @@ function buildStride(low=false){
 }
 function runner(){
  c.save();c.translate(p.x,p.y);c.scale(p.dir,1);
- if(p.ground>0){
-  c.fillStyle='#030c09aa';c.beginPath();c.ellipse(0,1,26,3,0,0,7);c.fill()
- }
  if(p.flip!=null){
   // Finish the rotation before the earliest high-platform landing.
   const u=Math.min(1,(t-p.flip)/28);
   c.translate(0,-41);c.rotate(p.dir*p.spin*2*Math.PI*u*u*(3-2*u));c.translate(0,41)
  }
  if(p.inv>0&&p.inv%8<4)c.globalAlpha=.47;
- if(p.ground===6){
-  c.save();c.scale(1,.12);glow(0,0,47,'#020706ed');c.restore()
- }
  c.shadowColor='#ffc36d';c.shadowBlur=3;c.shadowOffsetX=p.x-cam<604-cam*.073?1:-1;
  let flashX,flashY;
  if(p.crouch){
@@ -1622,11 +1673,70 @@ function drone(f){
  glow(-10,4,3+charge*4+kick*8,'#ffbd71');
  c.restore()
 }
+// Project onto the nearest surface beneath the character, even in midair.
+function groundShadow(actor,large,impactAge){
+ const {x,y}=actor;
+ let floor=Infinity,left=0,right=0;
+ if(x>=river.left&&x<river.right){
+  const panel=Math.floor((x-river.left)/river.span);
+  const intact=t<breakTime(panel);
+  floor=intact?river.deck:river.surface;
+  left=river.left;right=river.right;
+  if(intact&&panel>0&&t>=breakTime(panel-1))left+=panel*river.span
+ }else{
+  for(const [start,top,width] of land){
+   if(x<start||x>start+width)continue;
+   const surface=top===floorY&&impactAge>=0?top+craterDepth(x-boss.x,impactAge):top;
+   if((large||surface>=y-1)&&surface<floor){floor=surface;left=start;right=start+width}
+  }
+ }
+ if(!Number.isFinite(floor))return;
+ const lift=unit((floor-y-(large?106:0))/(large?110:190));
+ const radius=large?145-36*lift:42-11*lift;
+ c.save();c.beginPath();c.rect(left,floor-14,right-left,28);c.clip();
+ c.translate(x,floor+1);c.scale(radius,large?13:6);
+ c.globalAlpha=(large?.9:.96)-lift*.31;
+ if(large&&boss.defeat)c.globalAlpha*=unit(1-impactAge/12);
+ const fade=c.createRadialGradient(0,0,0,0,0,1);
+ fade.addColorStop(0,'#020507');fade.addColorStop(.46,'#020507bc');fade.addColorStop(1,'#02050700');
+ c.fillStyle=fade;c.fillRect(-1,-1,2,2);c.restore()
+}
+let strikeAt=Infinity;
+function stormSky(age){
+ const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+ const light=unit(1-age/33)**2*(reduced?.24:1);
+ box(0,0,960,480,gradient(0,480,'#07153399','#142a4330','#10324920'));
+ if(!light)return;
+ c.save();c.globalCompositeOperation='screen';c.globalAlpha=light;
+ const x=4580-cam;
+ const jitter=(i,seed)=>13*sin(73*sin(i*13+seed))+sin(i*.72+seed)*11+sin(i*.28)*19;
+ glow(x,0,450,'#bddaff');glow(x+88,310,190,'#719eff');
+ function fork(ax,ay,bx,by,seed,weight){
+  c.beginPath();c.moveTo(ax,ay);
+  const n=weight===1?57:21;
+  for(let i=1;i<=n;i++){
+   const u=i/n,noise=jitter(i,seed);
+   const px=ax+(bx-ax)*u+noise*weight,py=ay+(by-ay)*u+sin(i*57)*5;
+   c.lineTo(px,py)
+  }
+  for(const [w,color] of [[28,'#6a79ff30'],[10,'#87d1ff85'],[3,'#ffffff']]){
+   c.lineWidth=w*weight;c.strokeStyle=color;c.stroke()
+  }
+ }
+ fork(x,-10,x+88,329,3,1);
+ for(const i of [8,17,26,39]){
+  const u=i/57,px=x+88*u+jitter(i,3);
+  fork(px,-10+339*u+sin(i*57)*5,px+(i%2?180:-144),158+u*285,i,.38)
+ }
+ c.restore()
+}
 function render(){
  const active=touchMode&&mode==='run';
  if(canvas.classList?.contains('playing')!==active)canvas.classList?.toggle('playing',active);
  if(opening){drawBriefing();return}
  sky();
+ const weatherAge=t-strikeAt;
+ if(weatherAge>=0)stormSky(weatherAge);
  const finaleAge=boss.defeat?t-boss.defeat:0;
  if(cam>=4200&&boss.age){
   c.save();c.globalAlpha=smoothPhase(boss.age/85)*unit(1-(finaleAge-collapseAt-30)/145);
@@ -1635,12 +1745,15 @@ function render(){
   c.restore()
  }
  c.save();c.translate(-cam,0);
+ monkeyTree(55,389,1,0);monkeyTree(1784,345,1,85);
  if(cam+960>river.left-115&&cam<river.right+115)drawRiver();
  const impactAge=finaleAge-boss.impactAt;
  for(const [x,y,w] of land)if(x+w>=cam-140&&x<=cam+1100){
   if(impactAge>0&&x<=boss.x&&x+w>=boss.x&&y===floorY)brokenGround(x,y,w,impactAge);
   else island(x,y,w)
  }
+ if(cam>=4200&&boss.age&&!(impactAge>=12))groundShadow(boss,true,impactAge);
+ if(p.drop===dropTicks&&!p.swim&&!p.climb&&!boss.exited)groundShadow(p,false,impactAge);
  if(impactAge>=0)groundImpact(impactAge);
  for(const [x,y] of cells){
   let z=y+sin(t*.05)*4;
@@ -1681,6 +1794,7 @@ function render(){
    c.drawImage(art.bough,0,0,320,133);c.restore()
   }
  }
+ if(weatherAge>52)downpour(t/60,Math.floor(112*unit((weatherAge-52)/86)));
  let shade=c.createRadialGradient(480,244,170,480,244,555);
  shade.addColorStop(0,'#00000000');shade.addColorStop(1,'#020f0b64');
  box(0,0,960,480,shade);
@@ -1712,7 +1826,7 @@ let last=0,acc=0;
 function loop(now){acc+=Math.min(80,now-last);last=now;while(acc>=1000/60){step();acc-=1000/60}render();requestAnimationFrame(loop)}
 start();
 box(0,0,960,480,dark);label('LOADING RIVER GORGE',480,240,16,'white','center');
-Promise.all(['actor','kneel','descent','fern','drone','bg','rock','warden','tank','temple','bough'].map(name=>{
- const image=art[name]=new Image();image.src='/assets/gorge/'+name+(['temple','bough'].includes(name)?'.webp':'.png');return image.decode()
+Promise.all(['actor','kneel','descent','fern','drone','bg','rock','warden','tank','temple','bough','fauna'].map(name=>{
+ const image=art[name]=new Image();image.src='/assets/gorge/'+name+(['temple','bough','fauna'].includes(name)?'.webp':'.png');return image.decode()
 })).then(()=>{start();openBriefing();requestAnimationFrame(loop)}).catch(()=>el('note').textContent='Unable to load the stage. Reload to retry.');
 })();
