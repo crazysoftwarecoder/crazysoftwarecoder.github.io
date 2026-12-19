@@ -894,11 +894,10 @@ function splash(x,y,age,height){
   circle(x+dx,y-height*4*u*(1-u)*(.4+.6*abs(cos(i))),.7+i%3*.5,'#cdf8f2b0')
  }
 }
-function swimmer(){
- const y=river.surface,stroke=t*Math.PI/19;
- c.save();c.translate(p.x,y);c.scale(p.dir,1);
- if(p.inv>0&&p.inv%8<4)c.globalAlpha=.47;
- c.save();c.beginPath();c.rect(-46,-48,92,50);c.clip();
+const swimLayer=document.createElement('canvas');
+swimLayer.width=192;swimLayer.height=100;
+function swimPose(c,stroke){
+ c.clearRect(0,0,192,100);c.save();c.scale(2,2);c.translate(48,48);
  c.filter='brightness(1.65)';c.drawImage(art.actor,1032,8,496,496,-42,-32+sin(stroke)*2,89,89);
  if(p.cd<=0){
   // The leading arm clears the surface, reaches forward and pulls under.
@@ -911,6 +910,22 @@ function swimmer(){
   }
  }
  c.restore();
+}
+function swimmer(){
+ const y=river.surface,stroke=t*Math.PI/19;
+ swimPose(swimLayer.getContext('2d'),stroke);
+ c.save();c.beginPath();c.rect(river.left,y-48,river.right-river.left,109);c.clip();
+ c.translate(p.x,y);c.scale(p.dir,1);
+ const visibility=p.inv>0&&p.inv%8<4?.47:1;
+ // Mirror only the visible swimmer. Deeper ripples drift further from the silhouette.
+ c.save();c.scale(1,-1);
+ for(let d=0;d<36;d+=2){
+  const shift=(.55+d*.089)*(sin(d*.72+t*.12)+.55*sin(d*.37-t*.082));
+  c.globalAlpha=visibility*.76*(1-d/42);
+  c.drawImage(swimLayer,0,92-d*2,192,4,-48+shift,-d-4,96,2)
+ }
+ c.restore();c.globalAlpha=visibility;
+ c.drawImage(swimLayer,-48,-48,96,50);
  for(let i=0;i<18;i++){
   const u=(t*1.3+i*13)%53;
   box(10-u,2+sin(i*17+stroke)*3,3+i%7,1.4,'#d9ffffac')
