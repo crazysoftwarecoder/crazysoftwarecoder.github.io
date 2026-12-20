@@ -113,6 +113,7 @@
         <a href="{{ site.baseurl }}/" class="site-title">{{ site.name }}</a>
         <nav class="site-nav">
           <a href="{{ site.baseurl }}/about" class="nav-link">About</a>
+          <a href="{{ '/open-source/' | relative_url }}" class="nav-link" {% if page.url == "/open-source/" %}aria-current="page"{% endif %}>Open Source</a>
           <a href="{{ site.baseurl }}/play/" class="nav-link" {% if page.url == "/play/" %}aria-current="page"{% endif %}>Play</a>
           <a href="{{ site.baseurl }}/resume/AshwanthFernando-Global.pdf" class="nav-link" id="resume-link">Resume</a>
           <a href="/where-it-grows/" class="nav-link">Where it Grows</a>

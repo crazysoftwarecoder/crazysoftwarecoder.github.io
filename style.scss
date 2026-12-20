@@ -593,6 +593,14 @@ th {
  .journal .archive{margin-top:32px;font-size:28px}
 }
 .nav-link[aria-current]{color:var(--color-accent);font-weight:600}
+@media (min-width:761px) and (max-width:980px){
+ .site-nav{gap:1rem}
+ .site-nav .nav-link{font-size:13px}
+}
+@media (max-width:760px){
+ .site-nav{justify-content:flex-start;flex-wrap:wrap;gap:4px 14px}
+ .site-nav .nav-link{font-size:13px}
+}
 main:has(.arc){max-width:1110px}
 .arc{padding-top:20px}
 .cap,.guide,.pad,.cap div{display:flex;align-items:center;justify-content:space-between;gap:8px}
