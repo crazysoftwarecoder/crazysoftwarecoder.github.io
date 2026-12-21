@@ -45,74 +45,65 @@ function handleResumeClick(e) {
   return true;
 }
 
+// Resume served per visitor country; everyone else gets the Global (US) resume
+const RESUME_BY_COUNTRY = {
+  AU: '/resume/AshwanthFernando-Australia.pdf',
+  GB: '/resume/AshwanthFernando-UK.pdf'
+};
+const GLOBAL_RESUME = '/resume/AshwanthFernando-Global.pdf';
+
+// Map a timezone to a country code (fallback when IP lookups fail)
+function countryFromTimezone() {
+  try {
+    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    if (timezone.startsWith('Australia/')) return 'AU';
+    if (timezone === 'Europe/London') return 'GB';
+  } catch (e) {
+    console.log('Timezone detection failed:', e);
+  }
+  return null;
+}
+
 // Detect country and set the correct resume URL
 async function detectCountryAndSetResume() {
-  let isAustralia = false;
+  let countryCode = null;
   let detectionMethod = 'default';
 
-  // Method 1: Try IP-based detection first
+  // Method 1: IP-based detection
   try {
     const response = await fetch('https://ipapi.co/json/');
     if (response.ok) {
       const data = await response.json();
-      console.log('IP API response:', data);
-      
-      if (data.country_code === 'AU' || data.country === 'Australia') {
-        isAustralia = true;
-        detectionMethod = 'ipapi.co';
-        console.log(`Detected Australia via IP: ${data.country} (${data.country_code})`);
-      } else {
-        detectionMethod = 'ipapi.co';
-        console.log(`IP detection shows: ${data.country} (${data.country_code}) - not Australia`);
-      }
+      countryCode = data.country_code || null;
+      detectionMethod = 'ipapi.co';
     }
   } catch (error) {
     console.log('Primary IP detection failed:', error);
-    
-    // Fallback: Try alternative free API
+  }
+
+  // Method 2: alternative IP API
+  if (!countryCode) {
     try {
-      const altResponse = await fetch('https://ip-api.com/json/');
+      const altResponse = await fetch('https://ipwho.is/');
       if (altResponse.ok) {
         const altData = await altResponse.json();
-        console.log('Alternative IP API response:', altData);
-        
-        if (altData.countryCode === 'AU' || altData.country === 'Australia') {
-          isAustralia = true;
-          detectionMethod = 'ip-api.com';
-          console.log(`Detected Australia via alternative IP API: ${altData.country}`);
-        } else {
-          detectionMethod = 'ip-api.com';
-          console.log(`Alternative IP API shows: ${altData.country} - not Australia`);
-        }
+        countryCode = altData.country_code || null;
+        detectionMethod = 'ipwho.is';
       }
     } catch (altError) {
       console.log('Alternative IP API also failed:', altError);
-      
-      // Method 2: Fallback to timezone detection
-      try {
-        const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-        if (timezone && timezone.startsWith('Australia/')) {
-          isAustralia = true;
-          detectionMethod = 'timezone';
-          console.log(`Fallback: Detected Australia via timezone: ${timezone}`);
-        } else {
-          console.log(`Fallback: Timezone shows ${timezone} - not Australia`);
-        }
-      } catch (e) {
-        console.log('Timezone detection failed:', e);
-      }
     }
   }
 
-  // Set the correct resume URL based on detection
-  correctResumeUrl = isAustralia 
-    ? '/resume/AshwanthFernando-Australia.pdf'
-    : '/resume/AshwanthFernando-Global.pdf';
+  // Method 3: timezone
+  if (!countryCode) {
+    countryCode = countryFromTimezone();
+    if (countryCode) detectionMethod = 'timezone';
+  }
 
-  console.log(`Final decision (${detectionMethod}): Serving ${isAustralia ? 'Australian' : 'Global'} resume`);
-  console.log(`Resume URL set to: ${correctResumeUrl}`);
-
-  return isAustralia;
+  correctResumeUrl = RESUME_BY_COUNTRY[countryCode] || GLOBAL_RESUME;
+  console.log(`Detected country ${countryCode} via ${detectionMethod}; serving ${correctResumeUrl}`);
+  return countryCode;
 }
 
 // Set up password protection on all resume links
