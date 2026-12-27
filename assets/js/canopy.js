@@ -116,6 +116,10 @@ el('sound').onclick=e=>{
 // Operation Silent Dawn runs before the first deployment only. Gameplay time
 // stays at zero until the title dissolves, including on slow or muted devices.
 let opening=null,deployFade=0;
+const launch=el('launch'),stage=canvas.closest('.arc');
+launch.oncancel=e=>e.preventDefault();
+el('brief').onclick=()=>press('KeyX');
+el('skip').onclick=()=>press('Enter');
 const story=[
  [0,'AMAZON BASIN    /    05:42','Three days ago, a research colony went silent.','No distress call. Just one transmission.'],
  [4.8,'RECOVERED AUDIO    /    01','“It’s… it’s become self-aware.”',''],
@@ -130,6 +134,8 @@ function openBriefing(){
   const track=new Audio('/assets/audio/dawn-'+name+'.mp3?v=2');
   track.preload='auto';return track
  })};
+ el('brief').textContent='Play intro';
+ el('brief').disabled=el('skip').disabled=false;
  el('note').textContent='Operation Silent Dawn. Press X or tap the game to watch. Enter skips the intro.';
  el('pause').textContent='Skip intro';canvas.style.cursor='pointer';
  canvas.onclick=()=>{if(opening)press(opening.phase==='film'?'Enter':'KeyX')}
@@ -140,11 +146,13 @@ function introLevels(){
  opening.tracks[1].volume=el('effects').value/100
 }
 function playBriefing(){
+ launch.close();stage.classList.add('briefing');
  stopPreview();el('pause').textContent='Pause';opening.phase='film';introLevels();
  for(const track of opening.tracks)track.play().catch(()=>{});
 }
 function closeBriefing(){
  if(!opening)return;
+ launch.close();stage.classList.remove('briefing');
  for(const track of opening.tracks)track.pause();
  opening=null;canvas.onclick=null;canvas.style.cursor='';
  el('pause').textContent='Pause';
@@ -193,33 +201,20 @@ function downpour(seconds,amount){
  }
  c.globalAlpha=.14;c.stroke();c.restore()
 }
-function openingTitle(gate){
- const x=gate?65:480,align=gate?'left':'center';
- if(gate){
-  c.drawImage(art.bg,-235,-160,1440,720);
-  box(0,0,960,480,'#051212ad');
-  c.save();c.translate(758,256+6*sin(motion*.025));c.rotate(-.09);
-  c.drawImage(art.warden,-317,-185,634,634);
-  c.globalCompositeOperation='lighter';glow(0,-45,90+16*sin(motion*.05),'#ff2800');c.restore();
-  const shadow=c.createLinearGradient(0,0,840,0);
-  shadow.addColorStop(0,'#041315f5');shadow.addColorStop(.52,'#041315b0');shadow.addColorStop(1,'#04131500');
-  box(0,0,960,480,shadow);downpour(motion/60,120)
- }else{
-  sky();box(0,0,960,480,'#03131585')
- }
+function openingTitle(){
+ sky();box(0,0,960,480,'#03131585');
  box(0,0,960,480,gradient(0,480,'#00080bd9','#00000000','#000709dc'));
- label('01   /   OPERATION SILENT DAWN',x,143,16,gold,align);
- c.save();c.translate(x,233);c.transform(1,0,-.1,1,0,0);
- introType('CANOPY RUSH',0,0,gate?67:89,'#fff8de',align);c.restore();
- const w=gate?216:224,left=gate?x:x-w/2;
- box(left,282,w,48,'#ffb24f');
- label(gate?'X   /   PLAY INTRO':'X   /   DEPLOY',left+w/2,312,17,'#161708','center');
- if(gate)label('ENTER   /   SKIP',x+246,313,15,'#f5e9c9');
- else label('RIVER GORGE    •    05:42',480,377,15,'#fff3cc','center')
+ label('01   /   OPERATION SILENT DAWN',480,143,16,gold,'center');
+ c.save();c.translate(480,233);c.transform(1,0,-.1,1,0,0);
+ introType('CANOPY RUSH',0,0,89,'#fff8de','center');c.restore();
+ box(368,282,224,48,'#ffb24f');
+ label(touchMode?'TAP TO DEPLOY':'X   /   DEPLOY',480,312,17,'#161708','center');
+ label('RIVER GORGE    •    05:42',480,377,15,'#fff3cc','center')
 }
 function drawBriefing(){
  const {phase,time:s,scene,paused}=opening;
- if(phase!=='film'){openingTitle(phase==='gate');return}
+ if(phase==='gate')return;
+ if(phase==='title'){openingTitle();return}
  const i=Math.max(0,scene),[at,tag,line,second]=story[i];
  const u=s-at,left=(story[i+1]?.[0]??27)-s;
  box(0,0,960,480,'#020708');
@@ -293,6 +288,7 @@ function start(){
 }
 function pause(){clearStick();if(mode==='run'||mode==='paused'){mode=mode==='run'?'paused':'run';keys.clear();stopPreview();el('pause').textContent=mode==='paused'?'Resume':'Pause'}}
 function press(k){
+ if(launch.open&&!opening)return;
  unlock();
  if(opening){introKey(k);return}
  if(k==='KeyP'){pause();return}
@@ -301,7 +297,7 @@ function press(k){
  if(mode!=='run'){mode='run';stopPreview()}keys.add(k);if(['Space','KeyZ','KeyW'].includes(k))jump=8
 }
 const valid=['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyA','KeyD','KeyW','KeyZ','KeyX','Space','KeyP','Enter'];
-window.onkeydown=e=>{if(e.metaKey||e.ctrlKey||e.altKey||!valid.includes(e.code)||e.target.tagName==='INPUT'||e.target.tagName==='BUTTON'&&['Enter','Space'].includes(e.code))return;e.preventDefault();if(!e.repeat)press(e.code)};
+window.onkeydown=e=>{if(launch.open&&e.target.tagName==='A'&&e.code==='Enter'&&e.target.matches(':focus-visible'))return;if(e.metaKey||e.ctrlKey||e.altKey||!valid.includes(e.code)||e.target.tagName==='INPUT'||e.target.tagName==='BUTTON'&&['Enter','Space'].includes(e.code))return;e.preventDefault();if(!e.repeat)press(e.code)};
 window.onkeyup=e=>keys.delete(e.code);
 window.addEventListener('blur',()=>{if(!matchMedia('(any-pointer: coarse)').matches){keys.clear();clearStick()}});
 // Mobile browsers can blur during touch interaction without leaving the page.
@@ -1844,7 +1840,7 @@ function render(){
   if(mode==='win')label('ENTER  /  RESTART',480,324,18,mint,'center');
   c.restore()
  }
- if(deployFade>0&&mode==='run'){c.save();c.globalAlpha=smoothPhase(deployFade/26);openingTitle(false);c.restore()}
+ if(deployFade>0&&mode==='run'){c.save();c.globalAlpha=smoothPhase(deployFade/26);openingTitle();c.restore()}
  if(['paused','lost'].includes(mode)){box(0,0,960,480,'#041426bb');label({lost:'SIGNAL LOST',paused:'PAUSED'}[mode],480,239,48,'#fffbd9','center');label(mode==='paused'?'P  /  RESUME':'ENTER  /  RESTART',480,285,18,mint,'center')}
 }
 let last=0,acc=0;
@@ -1853,5 +1849,8 @@ start();
 box(0,0,960,480,dark);label('LOADING RIVER GORGE',480,240,16,'white','center');
 Promise.all(['actor','kneel','descent','fern','drone','bg','rock','warden','tank','temple','bough','fauna'].map(name=>{
  const image=art[name]=new Image();image.src='/assets/gorge/'+name+(['temple','bough','fauna'].includes(name)?'.webp':'.png');return image.decode()
-})).then(()=>{start();openBriefing();requestAnimationFrame(loop)}).catch(()=>el('note').textContent='Unable to load the stage. Reload to retry.');
+})).then(()=>{start();openBriefing();requestAnimationFrame(loop)}).catch(()=>{
+ el('brief').textContent='Retry loading';el('brief').disabled=false;
+ el('brief').onclick=()=>location.reload();el('skip').hidden=true;
+});
 })();

@@ -523,7 +523,8 @@ export async function world(canvas){
     camYaw+=(ideal-camYaw)*(a.directSteer?1-Math.exp(-dt*20):follow)
     camGrade+=(tilt-camGrade)*follow
     // Pivot from the rear quarter into the chase position as the car rolls.
-    if(a.time<previousTime||a.time===0)reveal=0
+    if(a.boarding!=null)reveal=1
+    else if(a.time<previousTime||a.time===0)reveal=0
     else if(a.v>.1||a.s>0||hood||motion.matches||reveal>0)reveal=Math.min(1,reveal+dt*1.4)
     previousTime=a.time
     const showcase=(!dt||motion.matches||a.s>8?0:1-reveal*reveal*(3-2*reveal))*(tall?.67:1)*Math.max(0,1-a.time/6)**2
@@ -567,6 +568,17 @@ export async function world(canvas){
       camera.rotateY(tall?-.044:Math.min(.33,.237+.043*(camera.aspect-1.78)))
       camera.rotateX(tall?-.175:.03)
       camera.fov=tall?clamp(2*Math.atan(.396/camera.aspect)*180/PI,54,96):clamp(2*Math.atan(.78/camera.aspect)*180/PI,42,73)
+    }
+    if(a.boarding!=null){
+      const t=a.boarding,blend=T.MathUtils.smoothstep(t,.79,1)
+      const chase=camera.position.clone(),rotation=camera.quaternion.clone(),fov=camera.fov
+      const az=h+.21-.36*t,r=5.42+.63*t
+      camera.position.copy(p).add(new T.Vector3(-sin(az)*r,1.77+1.06*t,cos(az)*r))
+      camera.lookAt(p.x,p.y+.91,p.z)
+      camera.fov=Math.max(28,2*Math.atan(.51/camera.aspect)*180/PI)
+      camera.position.lerp(chase,blend)
+      camera.quaternion.slerp(rotation,blend)
+      camera.fov+=(fov-camera.fov)*blend
     }
     camera.updateProjectionMatrix()
     const high=clamp((elevation(s)-12)/75,0,1)

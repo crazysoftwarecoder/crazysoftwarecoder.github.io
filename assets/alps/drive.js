@@ -48,6 +48,15 @@ $('#restart').onclick=()=>{
   state='done'
   go.click()
 }
+function depart(){
+  if(state!=='boarding')return
+  delete a.boarding
+  state='drive'
+  $('#skipRide').hidden=true
+  $('main').hidden=false
+}
+$('#skipRide').onclick=depart
+$('canvas').onclick=depart
 go.onclick=()=>{
   if(state==='done'){
     launch=null
@@ -56,8 +65,14 @@ go.onclick=()=>{
     hits=penalty=remainder=0
     lastHit=-5
   }
-  state='drive'
-  $('main').hidden=false
+  if(state==='ready'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    state='boarding'
+    a.boarding=0
+    $('#skipRide').hidden=false
+  }else{
+    state='drive'
+    $('main').hidden=false
+  }
   $('section').hidden=true
   last=performance.now()
   music.resume()
@@ -77,6 +92,7 @@ $('#sound').onclick=e=>{
 }
 const key=e=>({ArrowLeft:'a',ArrowRight:'d',ArrowUp:'w',ArrowDown:'s',' ':'hand'})[e.key]||e.key.toLowerCase()
 addEventListener('keydown',e=>{
+  if(state==='boarding'&&['w','a','s','d','hand','Enter','Escape'].includes(key(e)))depart()
   if(state==='drive'&&key(e)==='hand')e.preventDefault()
   if(e.repeat)return
   if(state==='drive'&&key(e)==='c')return $('#camera').click()
@@ -185,6 +201,13 @@ let last=0,remainder=0,launch=null,freezeStart=0,freezeWidth=0,freezeHeight=0
 function frame(now){
   const dt=Math.min(.12,Math.max(0,(now-last)/1000))
   last=now
+  if(state==='boarding'){
+    a.boarding=Math.min(1,a.boarding+dt/4.45)
+    render(a,dt,0)
+    if(a.boarding===1)depart()
+    requestAnimationFrame(frame)
+    return
+  }
   if(state==='drive'){
     const input={gas:held('w'),brake:held('s'),steer:Number(held('d'))-Number(held('a')),hand:held('hand')}
     sampleControls(input)

@@ -1,3 +1,5 @@
+import {boarding} from './boarding.js'
+import {passenger} from './passenger.js'
 import {pane,surround} from './windscreen.js'
 import {horizonGLSL} from './horizon.js'
 import * as T from './three.module.min.js'
@@ -195,9 +197,12 @@ export function buildM4(scene,map,sky=null){
     transform.scale(new T.Vector3(.254,.003,.009)).setPosition(0,.346*cos(a),.346*sin(a))
     tread.setMatrixAt(j,transform)
   }
+  const doors=[]
   box(body,black,0,.43,0,1.31,.32,4.21)
   for(const side of [-1,1]){
     const X=x=>side*x
+    const door=new T.Group()
+    doors.push(door)
     const rows=[]
     const stations=Array.from({length:157},(_,i)=>4.57*i/156-2.39)
     for(const axle of [-1.43,1.43]){
@@ -205,13 +210,27 @@ export function buildM4(scene,map,sky=null){
       for(let i=0;i<=32;i++)stations.push(axle+radius*cos(i*Math.PI/32)*.999999)
       for(const sign of [-1,1])stations.push(axle+sign*(radius+.002))
     }
+    stations.push(-.84,.62)
     for(const z of stations.sort((a,b)=>a-b)){
       rows.push(section(z).map(([x,y,z])=>[X(x),y,z]))
     }
     surface(rows.map(r=>r.slice(0,2)),trim)
     surface(rows.map(r=>r.slice(1,3)),paint)
-    surface(rows.map(r=>r.slice(2,6)),paint)
-    surface(rows.map(r=>r.slice(5,10)),paint)
+    // Split after smoothing so the paint reflects continuously across the shut line.
+    for(const [start,end] of [[2,6],[5,10]]){
+      const panel=surface(rows.map(r=>r.slice(start,end)),paint).geometry
+      const at=z=>rows.findIndex(r=>r[0][2]===z)*(end-start-1)*6
+      const lo=at(-.84),hi=at(.62),ids=panel.index.array
+      const moving=panel.clone()
+      moving.setIndex(Array.from(ids.slice(lo,hi)))
+      panel.setIndex([...ids.slice(0,lo),...ids.slice(hi)])
+      mesh(door,moving,paint,0,0,0)
+    }
+    box(body,trim,X(.735),.217,-.11,.255,.083,1.49)
+    box(door,trim,X(.79),.566,-.11,.116,.682,1.453)
+    box(door,leather,X(.729),.715,-.11,.027,.24,1.35)
+    line(door,chrome,.009,[[X(.708),.837,-.75],[X(.708),.848,.19],[X(.708),.873,.56]])
+    line(door,trim,.032,[[X(.722),.689,-.38],[X(.669),.68,-.22],[X(.677),.699,.26],[X(.724),.719,.32]])
     surface(rows.filter(r=>r[0][2]>.78).map(r=>r.slice(9)),paint)
     function seam(points){
       return points.map(([z,y])=>{
@@ -221,7 +240,7 @@ export function buildM4(scene,map,sky=null){
         return [X(a[0]+.002+(b[0]-a[0])*(y-a[1])/(b[1]-a[1])),y,z]
       })
     }
-    line(body,black,.0038,seam([[.603,.902],[.62,.839],[.635,.79],[.64,.74],[.632,.701],[.615,.53],[.572,.40],[.51,.27],[.396,.207],[0,.205],[-.63,.205],[-.837,.235],[-.873,.48],[-.85,.69],[-.824,.837]]))
+    line(door,black,.0038,seam([[.603,.902],[.62,.839],[.635,.79],[.64,.74],[.632,.701],[.615,.53],[.572,.40],[.51,.27],[.396,.207],[0,.205],[-.63,.205],[-.837,.235],[-.873,.48],[-.85,.69],[-.824,.837]]))
     line(body,trim,.007,seam([[-.903,.32],[-.89,.426],[-.881,.531],[-.867,.67]]))
     const headlight=[[-2.355,.422,.647],[-2.28,.497,.67],[-2.21,.552,.694],[-2.121,.63,.728],[-2.013,.748,.749]]
     const glassBand=headlight.map(([z,low,high])=>seam([[z,low],[z,(low+high)*.5],[z,high]]).map(([x,y,z])=>[x+side*.012,y,z]))
@@ -291,8 +310,8 @@ export function buildM4(scene,map,sky=null){
     }
     box(body,trim,X(.874),.161,0,.093,.084,2.04)
     const handle=seam([[.42,.815]])[0][0]
-    oval(body,trim,handle,.815,.42,.011,.028,.105)
-    oval(body,paint,handle+X(.008),.821,.42,.019,.018,.112)
+    oval(door,trim,handle,.815,.42,.011,.028,.105)
+    oval(door,paint,handle+X(.008),.821,.42,.019,.018,.112)
     // Angled air breather behind the front arch.
     const vent=seam([[-1.002,.701],[-.867,.698],[-.956,.608],[-.89,.607],[-.891,.452],[-.873,.451]])
     surface([vent.slice(0,2),vent.slice(2,4),vent.slice(4,6)],black)
@@ -332,12 +351,14 @@ export function buildM4(scene,map,sky=null){
       return [X(.39+w*cos(t)),y,.815+d*sin(t)]
     })),rubber)
     line(body,leather,.004,[[X(.26),1.019,.819],[X(.284),1.123,.81],[X(.39),1.154,.815],[X(.49),1.13,.814],[X(.523),1.013,.819]])
-    line(body,chrome,.004,[[X(.776),.953,-.624],[X(.762),.979,.426],[X(.713),1.022,.802],[X(.58),1.026,.88],[0,1.026,.88]])
-    line(body,trim,.021,[[X(.788),.937,-.72],[X(.777),.97,.42],[X(.721),1.012,.8],[X(.58),1.015,.877],[0,1.015,.877]])
-    line(body,trim,.029,[[X(.85),.91,-.63],[X(1),.951,-.69]])
-    oval(body,paint,X(1.005),.995,-.69,.122,.074,.09)
-    oval(body,trim,X(1.005),.995,-.638,.123,.071,.057)
-    oval(body,chrome,X(1.005),.995,-.594,.102,.055,.015)
+    line(door,chrome,.004,[[X(.776),.953,-.624],[X(.762),.979,.426],[X(.738),1,.62]])
+    line(body,chrome,.004,[[X(.738),1,.62],[X(.713),1.022,.802],[X(.58),1.026,.88],[0,1.026,.88]])
+    line(door,trim,.021,[[X(.788),.937,-.72],[X(.777),.97,.42],[X(.748),.99,.62]])
+    line(body,trim,.021,[[X(.748),.99,.62],[X(.721),1.012,.8],[X(.58),1.015,.877],[0,1.015,.877]])
+    line(door,trim,.029,[[X(.85),.91,-.63],[X(1),.951,-.69]])
+    oval(door,paint,X(1.005),.995,-.69,.122,.074,.09)
+    oval(door,trim,X(1.005),.995,-.638,.123,.071,.057)
+    oval(door,chrome,X(1.005),.995,-.594,.102,.055,.015)
   }
   const windshield=surface(Array.from({length:17},(_,i)=>
     Array.from({length:33},(_,j)=>pane(j/16-1,i/16))),glass)
@@ -522,8 +543,23 @@ export function buildM4(scene,map,sky=null){
   body.remove(cockpit,driver,brake,outerCabin)
   for(const node of [body,cockpit,driver,brake,outerCabin,...wheels.map(w=>w.wheel)])batch(node)
   body.add(cockpit,driver,brake,outerCabin)
+  const {ride,mount,head:rider}=passenger(body)
+  const occupants=doors.map((door,i)=>{
+    const side=i?1:-1
+    batch(door)
+    const hinge=group(body,side*.85,0,-.84)
+    door.position.copy(hinge.position).negate()
+    hinge.add(door)
+    const pose=boarding(body,side,i?rider:driver)
+    return progress=>{
+      const t=T.MathUtils.clamp((progress-i*.044)/.956,0,1)
+      hinge.rotation.y=side*pose(t)
+      if(i)mount.visible=t===1
+      else outerCabin.visible=t===1
+    }
+  })
   frame.traverse(o=>{
-    if(o.isMesh&&o!==plane&&o!==windshield){o.castShadow=true;o.receiveShadow=true}
+    if(o.isMesh&&o.material.depthWrite&&o!==plane&&o!==windshield){o.castShadow=true;o.receiveShadow=true}
   })
   plane.position.y=.004
   const roadNormal=new T.Vector3(0,1,0)
@@ -552,8 +588,11 @@ export function buildM4(scene,map,sky=null){
     body.position.x=.4*sin(spring.roll)
     body.position.z=-.4*sin(spring.pitch)
     body.position.y=Math.min(.012,Math.max(0,1.41*Math.abs(spring.pitch)+.8*Math.abs(spring.roll)-.042))
+    ride(a)
     driver.rotation.y=-.18*a.wheel-.075*a.yaw
     driver.rotation.z=-spring.roll*.64
+    for(const animate of occupants)animate(a.boarding??1)
+    outerCabin.visible&&=hood!==2
     brake.visible=a.brake>.12||a.lock>.2
     light.color.set(brake.visible?0xff4e3d:0xff1224)
     for(const {hub,wheel,front} of wheels){

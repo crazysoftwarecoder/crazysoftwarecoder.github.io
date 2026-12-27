@@ -68,9 +68,11 @@ body.inside footer{display:none}
 
   .inside main{background:linear-gradient(#07182999,transparent 21%)}
 }
+#skipRide{position:fixed;bottom:max(5vh,env(safe-area-inset-bottom));right:max(5vw,env(safe-area-inset-right))}
 </style><link rel="stylesheet" href="/assets/alps/tour.css"></head>
 <body>
 <canvas></canvas>
+<button id="skipRide" hidden>Skip intro ↗</button>
 <main hidden>
 <div id="meter"></div>
 <header><div id="place"></div><button id="camera" aria-label="Switch camera">Hood</button><button id="music" aria-label="Music off. Play Altimeter" aria-pressed="false">♫</button><button id="sound" aria-label="Toggle engine sound">SFX</button><button id="pause" aria-label="Pause">Ⅱ</button></header><output id="track" aria-live="polite"></output>

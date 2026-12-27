@@ -4,6 +4,22 @@ title: Canopy Rush
 arcade: true
 permalink: /play/canopy-rush/
 ---
+<link rel="stylesheet" href="{{ site.baseurl }}/assets/gorge/launch.css">
+<dialog id="launch" aria-labelledby="rush-title">
+  <img src="{{ site.baseurl }}/assets/gorge/dawn.webp" alt="" fetchpriority="high">
+  <a href="{{ '/play/' | relative_url }}">← &nbsp; Play library</a>
+  <div class="mission">
+    <div class="operation">Operation Silent Dawn</div>
+    <h1 id="rush-title" tabindex="-1" autofocus>Canopy<br><span>Rush</span></h1>
+    <p>Destroy the Warden before nightfall.</p>
+    <div class="launch-actions">
+      <button id="brief" disabled>Loading…</button>
+      <button id="skip" disabled>Skip intro</button>
+    </div>
+  </div>
+  <div class="rush-keys"><kbd>← →</kbd> Move <kbd>↑ ↓</kbd> Aim / crouch <kbd>Z</kbd> Jump <kbd>X</kbd> Fire</div>
+</dialog>
+<script>document.getElementById('launch').showModal();document.getElementById('rush-title').focus()</script>
 <a class="back-home" href="{{ '/play/' | relative_url }}">← All games</a>
 <section class="arc">
 <div class="cap"><h1>Canopy Rush<span>.</span></h1><div><button id="sound">Preview score</button><button id="pause">Pause</button><button id="reset">Restart</button></div></div>
@@ -15,4 +31,4 @@ permalink: /play/canopy-rush/
 <div class="guide"><span><kbd>←</kbd> <kbd>→</kbd> Move</span><span><kbd>↑</kbd> Aim up</span><span><kbd>↓</kbd> Crouch</span><span><kbd>Z</kbd> / <kbd>Space</kbd> Jump</span><span><kbd>X</kbd> Hold to fire</span><span><kbd>P</kbd> Pause</span></div>
 <p id="note" aria-live="polite">Cross the river gorge and disable the sentinel. Collect gold cells to restore health.</p>
 </section>
-<script src="{{ site.baseurl }}/assets/js/canopy.js?v=47"></script>
+<script src="{{ site.baseurl }}/assets/js/canopy.js?v=48"></script>
