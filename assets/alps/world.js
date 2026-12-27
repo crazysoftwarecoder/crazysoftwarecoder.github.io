@@ -358,7 +358,7 @@ export async function world(canvas){
         continue
       }
       const type=floor(random()*3)
-      item(trunk,wood,p.clone().add(new T.Vector3(0,.45*height,0)),height,height,height)
+      item(trunk,wood,p,height,height,height)
       item(treeShapes[type],winter?frost:leaves,p,height,height,height,random()*6)
     }
     if(winter){
@@ -375,7 +375,7 @@ export async function world(canvas){
         }else{
           const height=3+random()*9
           y.y-=.36
-          item(trunk,wood,y.clone().add(new T.Vector3(0,.45*height,0)),height,height,height)
+          item(trunk,wood,y,height,height,height)
           item(treeShapes[j%3],frost,y,height,height,height,random()*6)
         }
       }
@@ -389,7 +389,7 @@ export async function world(canvas){
         const y=point(s,x,ground(s,x)-.55)
         if(y.y< -3.65)continue
         const height=4+random()*10
-        item(trunk,wood,y.clone().add(new T.Vector3(0,height*.45,0)),height,height,height)
+        item(trunk,wood,y,height,height,height)
         item(treeShapes[j%3],leaves,y,height,height,height,random()*6)
       }
       seed=original
@@ -401,10 +401,32 @@ export async function world(canvas){
         const height=3.8+random()*9
         const p=point(s,x,ground(s,x)-.5)
         if(p.y< -3.3)continue
-        item(trunk,wood,p.clone().add(new T.Vector3(0,.45*height,0)),height,height,height)
+        item(trunk,wood,p,height,height,height)
         item(treeShapes[j%3],leaves,p,height,height,height,random()*6)
       }
     }
+    // Regeneration in small groups along the forest edge. Preserve the
+    // route seed so planting never moves the boulders or changes the road.
+    const plantingSeed=seed
+    for(let j=0;j<6;j++){
+      const station=start+4+random()*72
+      const side=j%2&&ridge(station)>.56&&!winter?1:-1
+      if(yard(station,side*8)||sin(station/46)>.6)continue
+      for(let k=0;k<4;k++){
+        const s=station+random()*6-3,x=side*(5.75+random()*4.74)
+        const height=(k===0?2.77:.65)+random()**2*2.65
+        const p=point(s,x,ground(s,x)-.14)
+        if(!winter&&k===0&&j%3===0){
+          item(broadleaf.geometry,broadleaf.material,p,height,height,height,random()*6)
+        }else if(k<2){
+          item(trunk,wood,p,height,height,height)
+          item(treeShapes[j%2],winter?frost:leaves,p,height,height,height,random()*6)
+        }else if(!winter){
+          item(shrub.geometry,shrub.material,p,height*.71,height*.46,height*.72,random()*6)
+        }
+      }
+    }
+    seed=plantingSeed
     for(let j=0;j<38;j++){
       const s=start+random()*80
       const big=ridge(s)>.38&&j%2===0
@@ -427,6 +449,7 @@ export async function world(canvas){
       const mesh=new T.InstancedMesh(geo,material,mats.length)
       mats.forEach((m,i)=>mesh.setMatrixAt(i,m))
       mesh.castShadow=mesh.receiveShadow=true
+      if(material.windDepth)mesh.customDepthMaterial=material.windDepth
       root.add(mesh)
     }
     scene.add(root)
@@ -496,7 +519,7 @@ export async function world(canvas){
     const p=point(s,a.x,.018)
     const vibration=Math.min(1,a.v/22)*(.00083+.0025*clamp((abs(a.x)-3.05)*1.6,0,1))
     const heave=vibration*(sin(s*1.7)+.43*sin(s*3.47)+.6*cos(s*.99))
-    animate(a.time)
+    animate(dt)
     tracks(a)
     car(a,p,h,tilt,roll,hood)
     const inside=hood===2
@@ -609,7 +632,7 @@ export async function world(canvas){
     skyline.uniforms.framing.value.set(returning?.335:.412,clamp(p.x*.00006,-.026,.026),-.00033*p.y,high)
     const evening=T.MathUtils.smoothstep(s,2650,3730)
     sun.color.copy(noon).lerp(late,evening)
-    sunlight.set(-53,45-19*evening,21-33*evening)
+    sunlight.set(-48,21-6*evening,-49-8*evening)
     across.crossVectors(sun.up,sunlight).normalize()
     vertical.crossVectors(sunlight,across).normalize()
     sun.intensity=2.5-.66*snow(s)+.29*evening

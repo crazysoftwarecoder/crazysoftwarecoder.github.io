@@ -1,4 +1,4 @@
-import {air} from './air.js'
+import {air,sunbeams,sunlightGLSL} from './air.js'
 import * as T from './three.module.min.js'
 
 // Build exposure from actual ground speed, including lateral drift.
@@ -8,16 +8,18 @@ function exposure(a){
 }
 // Touch devices use a radial shutter, weighted toward the passing scenery.
 // Leave the car, cockpit and central sightline in focus.
-function edgeBlur(renderer,scene,camera,direct,motion){
-  const target=new T.WebGLRenderTarget(1,1,{colorSpace:T.SRGBColorSpace,samples:Math.min(2,renderer.capabilities.maxSamples)})
+function edgeBlur(renderer,scene,camera,direct,motion,sun){
+  const target=new T.WebGLRenderTarget(1,1,{depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType),colorSpace:T.SRGBColorSpace,samples:Math.min(2,renderer.capabilities.maxSamples)})
   const dims=new T.Vector2(),post=new T.Scene(),screen=new T.OrthographicCamera(-1,1,1,-1,0,1)
+  const rays=sunbeams(renderer,camera,screen,sun,target,true)
   const lens=new T.ShaderMaterial({
-    uniforms:{image:{value:target.texture},aspect:{value:1},speed:{value:0},mode:{value:0}},
+    uniforms:{...rays.params,depthMap:{value:target.depthTexture},image:{value:target.texture},aspect:{value:1},speed:{value:0},mode:{value:0}},
     vertexShader:`varying vec2 p;void main(){p=uv;gl_Position=vec4(position.xy,0.,1.);}`,
     fragmentShader:`
+      ${sunlightGLSL}
       varying vec2 p;
       uniform float speed,mode,aspect;
-      uniform sampler2D image;
+      uniform sampler2D image,depthMap;
       void main(){
         vec2 radial=p-vec2(.5,.54);
         float edge=smoothstep(.12,.52,length(radial*vec2(1.,.89)));
@@ -28,19 +30,20 @@ function edgeBlur(renderer,scene,camera,direct,motion){
         float weight=edge*road*(1.-protect);
         vec2 v=radial*weight*speed*.048;
         vec3 c=texture2D(image,p).rgb;
-        if(weight>.015){
+        if(weight>.015&&speed>0.){
           for(int i=1;i<8;i++)c+=texture2D(image,p-v*(float(i)/7.)).rgb;
           c*=.125;
         }
-        gl_FragColor=vec4(c,1.);
+        gl_FragColor=vec4(c+sunlight(p,texture2D(depthMap,p).r),1.);
         #include <colorspace_fragment>
       }`,
     depthTest:false,depthWrite:false
   })
   post.add(new T.Mesh(new T.PlaneGeometry(2,2),lens))
   return (a,dt,hood,cost)=>{
-    const strength=exposure(a)
-    if(!dt||!strength||motion.matches)return direct()
+    const strength=dt&&!motion.matches?exposure(a):0
+    const light=rays.update()
+    if(!strength&&!light)return direct()
     renderer.getDrawingBufferSize(dims)
     target.setSize(dims.x,dims.y)
     lens.uniforms.speed.value=strength
@@ -48,6 +51,7 @@ function edgeBlur(renderer,scene,camera,direct,motion){
     lens.uniforms.mode.value=Number(hood)
     renderer.setRenderTarget(target)
     renderer.render(scene,camera)
+    rays.draw(light)
     renderer.setRenderTarget(null)
     renderer.render(post,screen)
   }
@@ -60,17 +64,18 @@ export function optics(renderer,scene,camera,mobile,sun){
   const direct=()=>renderer.render(scene,camera)
   const motion=matchMedia('(prefers-reduced-motion: reduce)')
   if(!renderer.capabilities.isWebGL2)return direct
-  if(mobile||!renderer.extensions.has('EXT_color_buffer_float'))return edgeBlur(renderer,scene,camera,direct,motion)
+  if(mobile||!renderer.extensions.has('EXT_color_buffer_float'))return edgeBlur(renderer,scene,camera,direct,motion,sun)
   const depth=new T.DepthTexture(1,1,T.UnsignedIntType)
   const target=new T.WebGLRenderTarget(1,1,{
     type:T.HalfFloatType,depthTexture:depth,samples:Math.min(4,renderer.capabilities.maxSamples)
   })
   const dims=new T.Vector2(),prev=new T.Matrix4(),current=new T.Matrix4(),reproj=new T.Matrix4()
   const post=new T.Scene(),screen=new T.OrthographicCamera(-1,1,1,-1,0,1)
+  const rays=sunbeams(renderer,camera,screen,sun,target,false)
   const atmosphere=air(renderer,camera,screen,sun,target)
   const lens=new T.ShaderMaterial({
     uniforms:{
-      scatter:{value:atmosphere.map},worldColor:{value:target.texture},depthMap:{value:depth},pixels:{value:dims},
+      ...rays.params,scatter:{value:atmosphere.map},worldColor:{value:target.texture},depthMap:{value:depth},pixels:{value:dims},
       reprojection:{value:reproj},shutter:{value:0},cameraMode:{value:0}
     },
     vertexShader:`
@@ -78,6 +83,7 @@ export function optics(renderer,scene,camera,mobile,sun){
       void main(){p=uv;gl_Position=vec4(position.xy,0.,1.);}
     `,
     fragmentShader:`
+      ${sunlightGLSL}
       uniform sampler2D worldColor,depthMap,scatter;
       uniform mat4 reprojection;
       uniform float shutter,cameraMode;
@@ -130,7 +136,7 @@ export function optics(renderer,scene,camera,mobile,sun){
         }
         vec4 light=texture2D(scatter,p);
         float agreement=1.-smoothstep(.3,2.6,abs(light.a-log2(d)));
-        c+=light.rgb*agreement;
+        c+=light.rgb*agreement+sunlight(p,z);
         // Gentle film shoulder, preserving details in snow and chrome.
         c=max(c,vec3(0.));
         vec3 excess=max(c-.67,0.);
@@ -146,7 +152,7 @@ export function optics(renderer,scene,camera,mobile,sun){
     depthWrite:false,depthTest:false
   })
   post.add(new T.Mesh(new T.PlaneGeometry(2,2),lens))
-  const fallback=edgeBlur(renderer,scene,camera,direct,motion)
+  const fallback=edgeBlur(renderer,scene,camera,direct,motion,sun)
   let valid=false,lastMode=false,slow=0,reduced=false
   return (a,dt,hood,cost)=>{
     if(reduced)return fallback(a,dt,hood,cost)
@@ -161,6 +167,7 @@ export function optics(renderer,scene,camera,mobile,sun){
     renderer.setRenderTarget(target)
     renderer.render(scene,camera)
     atmosphere.draw()
+    rays.draw(rays.update())
     renderer.setRenderTarget(null)
     current.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
     reproj.copy(current).invert().premultiply(prev)

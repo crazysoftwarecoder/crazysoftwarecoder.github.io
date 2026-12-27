@@ -32,10 +32,10 @@ function needles(winter){
     }
     ctx.lineCap='round'
     stem(256,512,256,16,9,'#5e5030')
-    const colors=['#26411d','#435f2a','#5e773a','#7c9543','#afbe68']
+    const colors=['#173620','#2e5331','#527638','#7d9844','#b0bd61']
     const ice=['#677e88','#90a9b6','#b4ccdf','#dfecf5','#f7fbff']
-    for(let i=0;i<29;i++){
-      const t=i/29,side=i%2?1:-1
+    for(let i=0;i<21;i++){
+      const t=i/21,side=i%2?1:-1
       const y=503-474*t
       const length=(1-.56*t)*(.45+rnd()*.55)
       const dx=side*226*length,dy=-Math.min(181*length,y-20)
@@ -53,10 +53,12 @@ function needles(winter){
           const step=k*.1
           const a=x+ex*step,b=v+ey*step
           stem(a,b,a+side*(6+10*rnd()),b+(k%2?1:-1)*(5+rnd()*9)-4,
-            cover?3.8:1.91,palette[shade+(rnd()>.63?1:0)])
+            cover?4.2:2.1,palette[shade+(rnd()>.63?1:0)])
         }
       }
     }
+    ctx.fillStyle='white'
+    ctx.fillRect(251,251,10,10)
   })
 }
 
@@ -71,45 +73,78 @@ function geometry(position,color,uv,indices){
   return g
 }
 
-function spruce(variant,far){
-  const rnd=generator(8604+variant)
-  const position=[],color=[],uv=[],indices=[]
-  const base=[.25,.26,.339][variant]
-  const spread=[.163,.137,.186][variant]
-  const layers=19
-  for(let i=0;i<layers;i++){
-    const f=i/(layers-1),h=base+(1-(1-f)**1.32)*(.986-base)
-    const width=spread*(1-.958*f)**.97
-    const count=8-(i>13?2:0)
-    const tilt=i*2.4+rnd()*.48
-    for(let j=0;j<count;j++){
-      const theta=tilt+2*PI*(j+rnd()*.51)/count
-      const x=cos(theta),z=sin(theta)
-      const len=width*(.78+.48*rnd())
-      const rise=h+(.5-rnd())*.062*(1-f)
-      const drop=.72-.56*f+.27*rnd()
-      const curl=.15+.22*rnd()
-      const lit=.72+.46*rnd()+.19*f
-      // Distant trees retain the same branch positions as their near counterparts.
-      if(far&&i%2&&i<15)continue
-      const cuts=far?1:3
-      for(let k=0;k<=cuts;k++){
-        const t=k/cuts
-        const sweep=.014+.44*len*(.6+.4*sin(t*PI))
-        const y=rise+len*(curl*t*t-drop*t)+f**6*t*.014
-        const shade=lit*(.31+.97*t)*(.92+.23*sin(theta*6+8*t))
-        for(let side=-1;side<=1;side++){
-          const w=side*sweep*(1-.26*t)*(1-.53*f)*(far?1.28:1)
-          const index=position.length/3
-          position.push(x*t*len-z*w,y-Math.abs(w)*(1.1+.27*sin(theta*14)),z*t*len+x*w)
-          uv.push(.5+side*(far?.35:.5),t)
-          color.push(shade*.91,shade,shade*(variant===1?1.16:.93))
-          if(k&&side>-1)indices.push(index-4,index-1,index,index-4,index,index-3)
-        }
+// Three silhouettes share the same atlas. Keep the main limbs identical at
+// both distances, and unfold the finer lateral shoots only near the road.
+function conifer(variant,far){
+  const rnd=generator(8604+variant),detail=generator(540+variant)
+  const position=[],color=[],uv=[],indices=[],flex=[]
+  const fir=variant===1,pine=variant===2
+  const base=[.204,.155,.436][variant],layers=[18,21,14][variant]
+  function vertex(x,y,z,u,t,light,bend,phase,bark=false){
+    position.push(x,y,z)
+    uv.push(u,t)
+    flex.push(u===.5&&t===.5?0:t,phase)
+    flex.push(bend,phase)
+    if(bark)color.push(.108*light,.068*light,.041*light)
+    else color.push(light*(fir?.8:pine?1.07:.95),light,light*(fir?1.18:pine?.72:.92))
+  }
+  function spray(x,y,z,a,size,width,dip,lift,light,phase,parent,twist,cuts){
+    const dx=cos(a),dz=sin(a)
+    for(let i=0;i<=cuts;i++){
+      const t=i/cuts
+      const rise=size*t*(lift*t-dip)
+      const shade=light*(.45+.98*t)
+      const lateral=width*(.59+.41*sin(PI*t))
+      for(let k=-1;k<=1;k++){
+        const w=k*lateral
+        const n=position.length/3
+        vertex(x+dx*size*t-dz*w,y+rise-Math.abs(w)*.47+twist*w,z+dz*size*t+dx*w,
+          .5+k*.5,t,shade*(1+.16*k*twist),parent+(1-parent)*t,phase)
+        if(i&&k>-1)indices.push(n-4,n-1,n,n-4,n,n-3)
       }
     }
   }
-  return geometry(position,color,uv,indices)
+  for(let i=0;i<layers;i++){
+    const f=i/(layers-1)
+    const h=base+(1-(1-f)**1.24)*(.983-base)
+    const radius=[.178,.126,.203][variant]*(1-.965*f)**(pine?.66:.91)
+    const count=(pine?6:7)-(f>.76?2:0)
+    const azimuth=i*2.4+rnd()*.95
+    for(let j=0;j<count;j++){
+      const a=azimuth+2*PI*(j+rnd()*.72)/count
+      const len=radius*(.65+.56*rnd())*(pine?(.67+.39*sin(PI*f)):1)
+      const dx=cos(a),dz=sin(a)
+      const y=h+(.5-rnd())*.062*(1-f)
+      const lift=.19+.2*rnd()+(pine?.19:0)+.73*f**6
+      const dip=(pine?.38:fir?.51:.81)*(1-.72*f)+.31*rnd()
+      const phase=2*PI*rnd(),light=.63+.52*rnd()+.29*f,twist=.84*rnd()-.42
+      if(far&&i%2&&i<layers-4)continue
+      const width=len*(far?.68:.35)+.006
+      spray(0,y,0,a,len,width,dip,lift,light,phase,0,twist,far?1:3)
+      if(far||f>.85)continue
+      // A visible woody spine and two or three angled sprays break up the
+      // repeated triangular profile when seen from beneath the crown.
+      const n=position.length/3
+      for(let k=0;k<=2;k++){
+        const t=k*.41,r=.0036*(1-t)
+        for(const side of [-1,1])vertex(dx*t*len,y+len*t*(lift*t-dip)+r*side,dz*t*len,.5,.5,1.1,t,phase,true)
+        if(k){
+          const v=n+2*k
+          indices.push(v-2,v-1,v,v,v-1,v+1)
+        }
+      }
+      for(let k=0;k<(pine?4:3);k++){
+        const side=k%2?1:-1,t=.26+.155*k+detail()*.12
+        const reach=len*(.33+detail()*.32)*(1-.26*t)
+        spray(dx*len*t,y+len*t*(lift*t-dip),dz*len*t,a+side*(.59+detail()*.76),
+          reach,.37*reach,dip*(.57+detail()*.84),lift+.14,light*(.77+detail()*.45),
+          phase,t,side*(detail()-.2),2)
+      }
+    }
+  }
+  const g=geometry(position,color,uv,indices)
+  g.setAttribute('flex',new T.Float32BufferAttribute(flex,2))
+  return g
 }
 
 function verge(){
@@ -134,7 +169,7 @@ function verge(){
 }
 
 export function forest(){
-  const treeShapes=Array.from({length:6},(_,i)=>spruce(i%3,i>=3))
+  const treeShapes=Array.from({length:6},(_,i)=>conifer(i%3,i>=3))
   function foliage(winter){
     return new T.MeshLambertMaterial({
       map:needles(winter),alphaTest:.32,alphaToCoverage:true,
@@ -142,37 +177,52 @@ export function forest(){
     })
   }
   const leaves=foliage(false),frost=foliage(true)
-  const trunk=new T.CylinderGeometry(.002,.0145,.992,9)
+  const trunk=new T.CylinderGeometry(.002,.013,.992,12,10)
+  const woodPos=trunk.attributes.position
+  for(let i=0;i<woodPos.count;i++){
+    const x=woodPos.getX(i),y=woodPos.getY(i),z=woodPos.getZ(i)
+    const flare=1+(.33+.19*sin(5*Math.atan2(x,z)))*Math.exp(-19*(y+.43))
+    woodPos.setXYZ(i,x*flare+.003*sin(y*12),y,z*flare+.002*cos(y*8))
+  }
+  trunk.translate(0,.45,0)
+  trunk.computeVertexNormals()
   const bark=texture(ctx=>{
     const rnd=generator(304)
-    ctx.fillStyle='#533d2d'
+    ctx.fillStyle='#493b2d'
     ctx.fillRect(0,0,512,512)
     for(let i=0;i<5600;i++){
       ctx.fillStyle=rnd()>.47?'#b39c7c4a':'#130e0a66'
-      ctx.fillRect(rnd()*512,rnd()*512,1+rnd()*10,3+rnd()*70)
+      const x=rnd()*512,y=rnd()*512,w=.7+rnd()*6,h=4+rnd()*52
+      ctx.beginPath()
+      ctx.moveTo(x,y)
+      ctx.lineTo(x+w,y+h*.34)
+      ctx.lineTo(x+rnd()*3,y+h)
+      ctx.lineTo(x-w*.3,y+h*.4)
+      ctx.fill()
     }
   })
   bark.wrapS=bark.wrapT=T.RepeatWrapping
   bark.repeat.set(1,4)
-  const wood=new T.MeshLambertMaterial({map:bark})
+  const wood=new T.MeshStandardMaterial({map:bark,bumpMap:bark,bumpScale:.018,roughness:.93})
   const tuft=verge()
   const grassMaterial=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true})
   const clock={value:0}
-  wind(leaves,clock,.016)
-  wind(frost,clock,.009)
+  wind(leaves,clock,.032,true,true)
+  wind(frost,clock,.032,true,true)
+  wind(wood,clock,.032)
   wind(grassMaterial,clock,.75)
   const leafTexture=canopy()
   function asset(kind,amount){
     const material=wind(new T.MeshLambertMaterial({
       side:T.DoubleSide,vertexColors:true,
       ...(kind==='wildflower'?{}:{map:leafTexture,alphaTest:.29,alphaToCoverage:true})
-    }),clock,amount)
+    }),clock,amount,kind!=='wildflower')
     return {geometry:plant(kind),material}
   }
   return {treeShapes,leaves,frost,trunk,wood,tuft,grassMaterial,
-    animate(seconds){clock.value=seconds},
-    broadleaf:asset('broadleaf',.024),
-    shrub:asset('shrub',.071),
+    animate(dt){clock.value+=dt},
+    broadleaf:asset('broadleaf',.048),
+    shrub:asset('shrub',.107),
     wildflower:asset('wildflower',.13)
   }
 }
@@ -190,9 +240,15 @@ function canopy(){
         ctx.fillStyle='rgb('+[tone*218,tone*245,tone*179].join(',')+')'
         ctx.beginPath()
         ctx.moveTo(0,0)
-        ctx.quadraticCurveTo(.3*r,side*r*.58,r,0)
+        ctx.bezierCurveTo(.17*r,side*r*.41,.68*r,side*r*.24,r,0)
         ctx.fill()
       }
+      ctx.strokeStyle='#d4e09170'
+      ctx.lineWidth=.85
+      ctx.beginPath()
+      ctx.moveTo(0,0)
+      ctx.lineTo(r*.81,0)
+      ctx.stroke()
       ctx.restore()
     }
     ctx.lineCap='round'
@@ -207,9 +263,9 @@ function canopy(){
       ctx.moveTo(256,start)
       ctx.lineTo(256+dx,start+dy)
       ctx.stroke()
-      const value=.49+rnd()*.43
-      for(let j=0;j<22;j++){
-        const k=j/22,angle=Math.atan2(dy,dx)+(j%2?1:-1)*(.33+.91*rnd())
+      const value=.55+rnd()*.4
+      for(let j=0;j<16;j++){
+        const k=j/16,angle=Math.atan2(dy,dx)+(j%2?1:-1)*(.33+.91*rnd())
         const x=256+dx*k,y=start+dy*k
         const shade=value*(.58+.64*k+.26*rnd())
         leaf(x,y,angle,24+rnd()*34,shade)
@@ -226,9 +282,11 @@ function canopy(){
 function plant(kind){
   const shrub=kind==='shrub',flower=kind==='wildflower'
   const rnd=generator(shrub?506:flower?428:916)
-  const position=[],color=[],indices=[],uv=[]
+  const position=[],color=[],indices=[],uv=[],flex=[]
+  let phase=0
   function v(p,c,u=.5,t=.5){
     uv.push(u,t)
+    flex.push(u===.5&&t===.5?0:t,phase)
     const i=position.length/3
     position.push(...p)
     color.push(...c)
@@ -260,13 +318,14 @@ function plant(kind){
     indices.push(a,a+1,a+2,a+1,a+3,a+2)
   }
   function lobe(x,y,z,r,c){
-    const count=shrub?10:8
+    const count=shrub?10:11
     for(let j=0;j<count;j++){
+      phase=j*2.4+y*9
       const angle=j*2.4+rnd()*.6,dx=cos(angle),dz=sin(angle)
       const rise=(j+.5)/count*2-.85
       const reach=r*(.94+rnd()*.39)
       const radius=reach*Math.sqrt(Math.max(.1,1-rise*rise))
-      const spread=reach*(.47+rnd()*.38)
+      const spread=reach*(.38+rnd()*.39)
       const bend=reach*(.25+rnd()*.54)
       for(let k=0;k<3;k++){
         const t=k*.5,l=radius*t
@@ -280,7 +339,7 @@ function plant(kind){
       }
     }
   }
-  const bark=[.105,.071,.048],green=[.14,.25,.041]
+  const bark=[.088,.061,.04],green=[.14,.25,.041]
   if(flower){
     for(let i=0;i<7;i++){
       const a=i*2.399,t=.21+.6*rnd(),x=sin(a)*t,z=cos(a)*t,h=.52+.44*rnd()
@@ -296,17 +355,35 @@ function plant(kind){
       }
     }
   }else{
-    if(!shrub)twig([0,0,0],[.017,.79,0],.023,.009,bark)
-    const count=shrub?7:15
+    if(!shrub){
+      twig([0,0,0],[-.012,.279,.006],.024,.014,bark)
+      twig([-.012,.279,.006],[.017,.79,0],.015,.004,bark)
+      for(let i=0;i<6;i++){
+        const a=i*PI/3
+        twig([.053*cos(a),0,.053*sin(a)],[-.005,.11,0],.018,.007,bark)
+      }
+    }
+    const count=shrub?7:22
     for(let i=0;i<count;i++){
       const f=i/count,a=i*2.4+rnd()*.52
-      const d=(1-f*.83)*(shrub?.62:.245)*(.73+.35*rnd())
-      const x=cos(a)*d,z=sin(a)*d,y=shrub?.31+.42*f:.47+.40*f
-      twig([0,shrub?0:y-.25,0],[x,y,z],shrub?.027:.012,shrub?.009:.004,bark)
-      lobe(x,y,z,(shrub?.37:.158)*(.79+rnd()*.39),tone(shrub?green:[.105,.203,.035],.57+.58*f+.28*rnd()))
+      const d=(1-f*.76)*(shrub?.62:.263)*(.65+.62*rnd())
+      const x=cos(a)*d,z=sin(a)*d,y=shrub?.31+.42*f:.42+.46*f+.065*rnd()
+      if(shrub)twig([0,0,0],[x,y,z],.027,.009,bark)
+      else{
+        const fork=[x*.59,y-.123,z*.67]
+        twig([0,Math.max(.224,y-.29),0],fork,.011,.006,bark)
+        twig(fork,[x,y,z],.006,.002,bark)
+        if(i%2===0){
+          const u=x*.95-.058*sin(a),v=z*.94+.058*cos(a)
+          twig(fork,[u,y-.056,v],.005,.002,bark)
+          lobe(u,y-.056,v,.093,tone([.17,.267,.051],.74+.39*f))
+        }
+      }
+      lobe(x,y,z,(shrub?.37:.158)*(.79+rnd()*.39),tone(shrub?green:[.195,.339,.056],.6+.66*f+.34*rnd()))
     }
   }
   const shape=geometry(position,color,flower?null:uv,indices)
+  shape.setAttribute('flex',new T.Float32BufferAttribute(flex,2))
   shape.computeBoundingBox()
   const scale=1/(shape.boundingBox.max.y-shape.boundingBox.min.y)
   shape.translate(0,-shape.boundingBox.min.y,0)
@@ -314,29 +391,55 @@ function plant(kind){
   return shape
 }
 
-// Phase follows world coordinates so nearby plants react to the same gust.
-// Wind works in the instance's horizontal basis and leaves the roots anchored.
-function wind(material,clock,strength){
-  material.customProgramCacheKey=()=>'alpine-wind-'+strength
-  material.onBeforeCompile=shader=>{
-    shader.uniforms.windTime=clock
-    shader.vertexShader='uniform float windTime;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
-      #include <begin_vertex>
-      #ifdef USE_INSTANCING
-        vec3 origin=instanceMatrix[3].xyz;
-        float wave=windTime*1.78+dot(origin.xz,vec2(.21,.099));
-        float tip=max(0.,position.y);
-        float gust=.69*sin(wave+tip)+.31*sin(2.31*wave+position.x*11.);
-        vec3 breeze=vec3(.91,0.,.4)*gust*tip*tip*${strength.toFixed(4)};
-        transformed.xz+=vec2(dot(breeze,normalize(instanceMatrix[0].xyz)),
-                             dot(breeze,normalize(instanceMatrix[2].xyz)));
+// Propagating wind fields are sampled in world space. Flex.x is the
+// distance along a shoot, flex.y its phase. The shadow pass uses the
+// same positions so the shade on the road travels with the branches.
+function wind(material,clock,strength,tree=false,needles=false){
+  const vertex=`
+    #include <begin_vertex>
+    #ifdef USE_INSTANCING
+      vec3 origin=instanceMatrix[3].xyz;
+      float phase=windTime*1.63-dot(origin.xz,vec2(.265,.124));
+      float pulse=.61+.39*sin(phase*.44+.67*sin(phase*.33));
+      float wave=pulse*(.75*sin(phase)+.25*sin(phase*2.19));
+      float tip=max(0.,position.y);
+      #ifdef USE_COLOR
+        float aspect=sin(dot(origin.xz,vec2(7.63,1.82)));
+        vColor.rgb*=vec3(1.+.16*aspect,1.+.074*aspect,1.-.09*aspect);
       #endif
-    `)
-    shader.fragmentShader=shader.fragmentShader.replace('#include <fog_fragment>',`
-      vec3 needleColor=gl_FragColor.rgb;
-      #include <fog_fragment>
-      gl_FragColor.rgb=mix(gl_FragColor.rgb,needleColor,.36);
-    `)
+      float sway=tip*tip*wave;
+      float bounce=0.;
+      ${tree?`
+        float branch=phase+flex.y;
+        float moving=flex.x*(.33+.67*pulse)*${needles?'min(1.,.18+6.7*length(position.xz))':'1.'};
+        float rustle=sin(windTime*7.8+branch+dot(position.xz,vec2(38.,51.)));
+        float flutter=sin(2.38*phase+flex.y+position.y*13.);
+        sway+=moving*(.38*flutter+.14*rustle+.54*wave);
+        bounce=moving*(.26*flutter+.13*rustle-.17*wave);
+      `:''}
+      vec2 dir=vec2(.92,.39)*sway;
+      vec2 axis=normalize(instanceMatrix[0].xz);
+      transformed+=vec3(dot(dir,axis),bounce,dot(dir,vec2(-axis.y,axis.x)))*${strength.toFixed(4)};
+    #endif
+  `
+  function apply(shader){
+    shader.uniforms.windTime=clock
+    shader.vertexShader='uniform float windTime;\n'+(tree?'attribute vec2 flex;\n':'')+
+      shader.vertexShader.replace('#include <begin_vertex>',vertex)
+  }
+  material.customProgramCacheKey=()=>'alpine-wind-'+strength+'-'+tree
+  material.onBeforeCompile=shader=>{
+    apply(shader)
+    if(tree)shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      // Soft transmission keeps the backs of sunlit leaves from going black.
+      outgoingLight+=diffuseColor.rgb*(.18+.26*max(0.,-normal.y));
+      #include <opaque_fragment>`)
+  }
+  if(material.map){
+    const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,map:material.map,alphaTest:material.alphaTest,side:T.DoubleSide})
+    depth.onBeforeCompile=apply
+    depth.customProgramCacheKey=material.customProgramCacheKey
+    material.windDepth=depth
   }
   return material
 }
