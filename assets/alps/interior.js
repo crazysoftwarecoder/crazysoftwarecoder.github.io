@@ -159,7 +159,7 @@ export function interior(body,mirrorMap){
     housing.visible=innerWidth/innerHeight>.86
     panel.update(a)
     const target=-a.wheel*12.6
-    angle=dt?angle+(target-angle)*(1-Math.exp(-dt*32)):target
+    angle=dt&&!a.directSteer?angle+(target-angle)*(1-Math.exp(-dt*32)):target
     wheel.rotation.z=angle
     hands.update(angle)
   }

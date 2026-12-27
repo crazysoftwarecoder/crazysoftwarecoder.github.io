@@ -520,7 +520,7 @@ export async function world(canvas){
     // Follow body yaw, with a small velocity component during deliberate slides.
     const ideal=h+a.angle*(.88-.31*a.lock)+.11*Math.atan2(a.side,max(4,a.v))
     if(!dt||a.time<.1){camYaw=ideal;camGrade=tilt}
-    camYaw+=(ideal-camYaw)*follow
+    camYaw+=(ideal-camYaw)*(a.directSteer?1-Math.exp(-dt*20):follow)
     camGrade+=(tilt-camGrade)*follow
     // Pivot from the rear quarter into the chase position as the car rolls.
     if(a.time<previousTime||a.time===0)reveal=0

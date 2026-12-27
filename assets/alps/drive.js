@@ -144,17 +144,18 @@ addEventListener('gamepaddisconnected',()=>{
 })
 function sampleControls(input){
   const keyboard=Number(keys.has('d'))-Number(keys.has('a'))
-  if(!keyboard&&slider.valueAsNumber){
-    const raw=slider.valueAsNumber/100
-    const fraction=Math.max(0,(Math.abs(raw)-.045)/.955)
-    input.steer=Math.sign(raw)*fraction*(.6+.4*fraction)
+  // Absolute position already expresses the requested wheel angle. Do not
+  // apply the gamepad curve or the key-hold ramp to a thumb drag.
+  if(!keyboard&&(owner!==null||slider.valueAsNumber)){
+    input.steer=slider.valueAsNumber/100
+    input.slider=true
     input.analog=true
   }
   if(!padActive)return
   const gamepad=Array.from(navigator.getGamepads()).find(p=>p?.mapping==='standard')
   if(!gamepad)return
   const axis=gamepad.axes[0]||0
-  if(!input.steer&&Math.abs(axis)>.09){
+  if(!input.slider&&!input.steer&&Math.abs(axis)>.09){
     const normalized=(Math.abs(axis)-.09)/.91
     input.steer=Math.sign(axis)*(.46*normalized+.54*normalized**2)
     input.analog=true
