@@ -2,7 +2,7 @@ import * as T from './three.module.min.js'
 import {roadCar} from './roadcar.js'
 import {bank,grade,heading} from './physics.js'
 
-export function motorists(scene,point){
+export function motorists(scene,point,sky){
   const fleet=[]
   const shade=new T.PlaneGeometry(2.28,4.98)
   shade.rotateX(-Math.PI/2)
@@ -24,7 +24,7 @@ export function motorists(scene,point){
       if(!hood&&distance< -4.4&&Math.abs(c.x-a.x)<1.91)continue
       let model=fleet[c.id]
       if(!model){
-        model=fleet[c.id]=roadCar(c.id)
+        model=fleet[c.id]=roadCar(c.id,sky)
         model.root.add(new T.Mesh(shade,material))
         scene.add(model.root)
       }
@@ -34,7 +34,11 @@ export function motorists(scene,point){
       root.rotation.set(Math.atan(grade(c.s)),-heading(c.s),bank(c.s),'YXZ')
       root.rotateY((c.dir<0?Math.PI:0)-c.turn*c.dir)
       brakes.visible=c.braking
-      for(const wheel of wheels)wheel.rotation.x=-c.spin
+      for(const wheel of wheels){
+        wheel.rotation.order='YXZ'
+        wheel.rotation.x=-c.spin
+        if(wheel.position.z<0)wheel.rotation.y=-c.turn*c.dir
+      }
     }
   }
 }

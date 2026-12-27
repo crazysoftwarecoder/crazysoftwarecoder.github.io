@@ -47,7 +47,7 @@ export function createCar(){
   return {s:0,x:1.86,v:0,side:0,angle:0,yaw:0,wheel:0,roll:0,pitch:0,
     ax:0,ay:0,gas:0,brake:0,lock:0,front:0,rear:0,rpm:850,gear:0,shift:0,time:0,
     wheels:{front:{left:0,right:0},rear:{left:0,right:0}},
-    sliding:false,steerTime:0,prevSteer:0,catchDirection:0,slip:0,contact:0}
+    damageTotal:0,damage:{front:0,rear:0,left:0,right:0},sliding:false,steerTime:0,prevSteer:0,catchDirection:0,slip:0,contact:0}
 }
 // Called at 120 Hz. Bicycle model with separate longitudinal/lateral tire
 // budgets per axle, longitudinal load transfer and an open-loop handbrake.

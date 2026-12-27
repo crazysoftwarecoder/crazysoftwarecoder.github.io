@@ -4,7 +4,7 @@ export function createSound(context){
   const Audio=window.AudioContext||window.webkitAudioContext
   if(!Audio&&!context){
     const noop=()=>{}
-    return {update:noop,pause:noop,resume:noop,mute:noop,impact:noop,shutter:noop}
+    return {update:noop,pause:noop,resume:noop,mute:noop,impact:noop,shutter:noop,blow:noop}
   }
   const ctx=context||new Audio({latencyHint:'interactive'})
   const sampleRate=ctx.sampleRate
@@ -108,6 +108,16 @@ export function createSound(context){
     if(!ctx.startRendering&&(ctx.state==='suspended'||ctx.state==='interrupted'))ctx.resume().catch(()=>{})
     volume()
   }
+  function blow(){
+    if(muted||paused)return
+    for(const layer of [exhaust,induction,skid,road,wind,scrub,shoulder])set(layer.amp.gain,0,.058)
+    transient(71,8,1.61,.72,.18)
+    transient(173,3.1,.82,.58,.19)
+    transient(685,.93,.38,.54,.205)
+    transient(450,.39,2.8,.7,.31)
+    transient(95,2.7,.45,.66,1.27)
+    transient(101,1.34,.38,.66,1.73)
+  }
   function shutter(){
     if(muted||paused)return
     transient(2240,.52,.074,1.1)
@@ -136,44 +146,45 @@ export function createSound(context){
   // Lift-off: a pulse of escaping air followed by slower, weaker surges.
   // One reusable sample per exhaust note, with a fast pressure drop and
   // a rough, longer tail from the twin pipes.
-  const pops=[97,114,134].map(hz=>{
+  const pops=[72,86,94,79,68].map(hz=>{
     const clip=buffer(.23),data=clip.getChannelData(0)
-    let phase=0,rumble=0
+    let phase=0,rumble=0,breath=0
     for(let i=0;i<data.length;i++){
       const t=i/sampleRate
-      phase+=pi2*hz*(.79+1.52*Math.exp(-t*81))/sampleRate
-      rumble=.74*rumble+.26*noise()
-      const pulse=Math.sin(phase)+.48*Math.sin(phase*2.07)+.31*Math.sin(phase*3.41)
-      data[i]=Math.min(1,t*950)*Math.exp(-t*23)*Math.tanh(
-        .83*pulse+rumble*2.3+noise()*.8*Math.exp(-t*165))
+      rumble+=(noise()-rumble)*(1-Math.exp(-pi2*190/sampleRate))
+      breath+=(noise()-breath)*(1-Math.exp(-pi2*710/sampleRate))
+      phase+=pi2*hz*(.78+.88*Math.exp(-t*54)+rumble*.92)/sampleRate
+      const pulse=Math.sin(phase)+.34*Math.sin(phase*2+.65)
+      data[i]=(1-Math.exp(-t*620))*Math.exp(-t*24)*Math.tanh(
+        .76*pulse+3.1*rumble+2.1*breath*Math.exp(-t*21))
     }
     return clip
   })
   const overrun=gain(1)
-  overrun.connect(bus)
+  overrun.connect(filter('lowpass',560,.58)).connect(bus)
   function release(pressure,cabin){
     const start=ctx.currentTime
-    const power=(.56+.44*pressure)*(cabin?.74:1)
-    const hiss=ctx.createBufferSource(),tone=filter('bandpass',1950,1.85),env=gain(0)
+    const power=(.54+.46*pressure)*(cabin?.72:1)
+    const hiss=ctx.createBufferSource(),tone=filter('lowpass',920,.53),env=gain(0)
     hiss.buffer=air
     hiss.connect(tone).connect(env).connect(bus)
-    tone.frequency.setValueAtTime(1450+pressure*920,start)
-    tone.frequency.exponentialRampToValueAtTime(660,start+.43)
-    for(const [offset,strength] of [[0,1],[.058,.83],[.129,.63],[.213,.47],[.318,.28]]){
+    tone.frequency.setValueAtTime(690+pressure*420,start)
+    tone.frequency.exponentialRampToValueAtTime(285,start+.39)
+    for(const [offset,strength] of [[0,1],[.084,.57],[.191,.28]]){
       const t=start+offset
-      env.gain.linearRampToValueAtTime(.48*power*strength,t+.009)
-      env.gain.exponentialRampToValueAtTime(.001,t+.052+offset*.21)
+      env.gain.linearRampToValueAtTime(.31*power*strength,t+.015)
+      env.gain.exponentialRampToValueAtTime(.006,t+.08+offset*.2)
     }
     hiss.start(start,.5+.4*noise())
-    hiss.stop(start+.46)
+    hiss.stop(start+.45)
     const count=pressure>.69?5:3
     for(let i=0;i<count;i++){
       const pop=ctx.createBufferSource()
-      pop.buffer=pops[(i+Math.floor(pressure*5))%3]
-      pop.playbackRate.value=.87+.23*pressure+.08*noise()
-      const level=[.54,.32,.4,.19,.13][i]*power
+      pop.buffer=pops[i]
+      pop.playbackRate.value=.86+.17*pressure+.073*noise()
+      const level=[.62,.36,.48,.26,.17][i]*power
       pop.connect(gain(level)).connect(overrun)
-      pop.start(start+[.064,.119,.216,.318,.471][i]+.011*noise())
+      pop.start(start+[.026,.078,.158,.239,.365][i]+.013*noise())
     }
   }
   function update(a,dt,hood){
@@ -217,5 +228,5 @@ export function createSound(context){
     set(shoulder.source.playbackRate,.75+speed*.65)
   }
   resume()
-  return {update,impact,shutter,resume,pause(){paused=true;lastGas=boost=0;volume()},mute(value){muted=value;volume()}}
+  return {update,impact,shutter,blow,resume,pause(){paused=true;lastGas=boost=0;volume()},mute(value){muted=value;volume()}}
 }

@@ -105,7 +105,7 @@ export async function world(canvas){
   const across=new T.Vector3().crossVectors(sun.up,sunlight).normalize()
   const vertical=new T.Vector3().crossVectors(sunlight,across).normalize()
   // Roadside world geometry is built once and culled by 80 m sectors.
-  const car=buildM4(scene,rear,skyline.uniforms,people)
+  const car=buildM4(scene,rear,skyline.uniforms,people,point)
   const chassis=scene.children.at(-1)
   const capture=reflections(renderer,scene,chassis,mobile)
   function solid(color,props={}){
@@ -435,7 +435,7 @@ export async function world(canvas){
   for(let s=-80;s<lengthM+500;s+=80)chunks.push(chunk(s))
   const mirror=rearView(renderer,scene,chassis,chunks,mobile)
   let cabin
-  const traffic=motorists(scene,point)
+  const traffic=motorists(scene,point,skyline.uniforms)
   const fly=flight(scene,point)
   const updatePass=pass(scene,point,mobile)
   const updateBoats=lakeside(scene,point,heading)
@@ -583,6 +583,23 @@ export async function world(canvas){
       camera.position.lerp(chase,blend)
       camera.quaternion.slerp(rotation,blend)
       camera.fov+=(fov-camera.fov)*blend
+    }
+    if(a.wreck!=null){
+      const t=a.wreck
+      const reaction=T.MathUtils.smoothstep(t,1.35,4.23)
+      const az=h-a.wreckSide*(.59+.103*Math.min(t,1.35))*(1-.79*reaction)
+      const r=(tall?9:8.28)-reaction*(tall?1.15:1.72)
+      const shake=motion.matches?0:.084*Math.exp(-Math.abs(t-.23)*6)
+      camera.position.copy(p).add(new T.Vector3(-sin(az)*r,1.65+.58*min(1,t)-.72*reaction+shake*sin(66*t),-cos(az)*r))
+      const space=point(s+cos(az)*r)
+      const across=new T.Vector3(cos(h),0,sin(h))
+      const lateral=camera.position.clone().sub(space).dot(across)
+      camera.position.addScaledVector(across,clamp(lateral,-4,4)-lateral)
+      camera.lookAt(p.x,p.y+1.13+shake*cos(53*t),p.z-.34)
+      camera.fov=clamp(2*Math.atan(.54/camera.aspect)*180/PI,37,94)
+      const settle=T.MathUtils.smoothstep(t,6.04,6.96)
+      camera.rotateY(tall?0:.193*settle)
+      camera.rotateX(tall?-.21*settle:0)
     }
     camera.updateProjectionMatrix()
     const high=clamp((elevation(s)-12)/75,0,1)

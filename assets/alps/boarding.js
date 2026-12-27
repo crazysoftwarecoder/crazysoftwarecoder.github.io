@@ -148,6 +148,18 @@ export function boarding(body,side,{mesh,rest,joint}){
     const change=ease(q,.164,.245)
     phone.visible=q<.437
     const hip=hips(t),top=neck(t)
+    // After climbing out, step away from the doors. Undo the wrecked
+    // chassis tilt progressively as weight transfers onto the road.
+    const after=(a.wreck??0)-3.54-(female?.27:0)
+    const stepOut=ease(after,-.14,.92),react=ease(after,.24,1.12)
+    const glance=ease(after,1.51,1.96)-ease(after,2.26,2.8)
+    const stand=a.wreck==null?0:1-ease(t,.35,.69)
+    rig.quaternion.copy(body.quaternion).invert().slerp(new T.Quaternion(),1-stand)
+    rig.position.copy(body.position).multiplyScalar(-stand)
+    if(stepOut){
+      hip.lerp(xyz(1.61,.91+.018*sin(stepOut*PI*3),-.46),stepOut)
+      top.lerp(xyz(1.61-.04*react,1.49+.007*sin(after*4),-.51-.036*react),stepOut)
+    }
     if(join){
       const center=approach(walk)
       center.y+=.012-.024*cos(phase)**2+.024*pose
@@ -155,7 +167,7 @@ export function boarding(body,side,{mesh,rest,joint}){
       top.lerp(center.clone().add(xyz(-.06*pose, .584+.014*sin(phase),-.027+.05*walk)),join)
     }
     if(female){hip.y-=.004*(1-ease(t,.44,.68));top.y-=.022*(1-ease(t,.44,.68))}
-    const yaw=join?approachYaw(walk)+PI*2:1.32*(1-ease(t,.09,.24))+.76*(ease(t,.29,.42)-ease(t,.45,.64))-.41*(ease(t,.61,.74)-ease(t,.76,.955))
+    const yaw=stepOut?1.32-.39*stepOut:join?approachYaw(walk)+PI*2:1.32*(1-ease(t,.09,.24))+.76*(ease(t,.29,.42)-ease(t,.45,.64))-.41*(ease(t,.61,.74)-ease(t,.76,.955))
     const facing=new T.Quaternion().setFromAxisAngle(up,yaw*side)
     const spine=top.clone().sub(hip)
     trunk.quaternion.setFromUnitVectors(up,spine.normalize()).multiply(facing)
@@ -178,6 +190,10 @@ export function boarding(body,side,{mesh,rest,joint}){
       head.rotation.z=side*(.076+.105*change)*pose
     }
     head.quaternion.slerp(rotation,ease(t,.79,1))
+    if(stepOut){
+      head.rotation.set(-.21-.26*react+.44*glance,
+        side*(.96+.57*glance+.105*sin(after*8)*react),side*.083*sin(after*3),'YXZ')
+    }
     const door=1.02*(ease(t,.08,.34)-ease(t,.74,.98))
     const outerHandle=xyz(.85+.04*cos(door)+1.33*sin(door),.76,-.84+1.33*cos(door)-.04*sin(door))
     const pull=xyz(.85-.139*cos(door)+.74*sin(door),.81,-.84+.74*cos(door)+.139*sin(door))
@@ -189,6 +205,11 @@ export function boarding(body,side,{mesh,rest,joint}){
         const planted=plant(cycle,sign).lerp(plant(cycle+2,sign),f)
         planted.y+=.124*sin(f*PI)
         foot.lerp(planted,join)
+      }
+      if(stepOut){
+        const f=ease(after,index?.29:-.14,index?.94:.46)
+        foot.lerp(xyz(1.61+sign*.112,.088,-.46-sign*.14),f)
+        foot.y+=.131*sin(f*PI)
       }
       const root=hip.clone().add(xyz(sign*.091,0,0).applyQuaternion(facing))
       const knee=xyz(sign*.18,0,-1).applyQuaternion(facing)
@@ -212,11 +233,26 @@ export function boarding(body,side,{mesh,rest,joint}){
           female?xyz(.562-change*.089,1.546+change*.098,-3.49):xyz(.48,.897,-2.957)
         goal.lerp(swing.lerp(still,pose),join)
       }
+      const shock=react*(female&&sign<0?0:1)
+      const temple=head.position.clone().add(xyz(sign*.107,.125,.038).applyQuaternion(facing))
+      const mouth=head.position.clone().add(xyz(.024,.036,-.111).applyQuaternion(facing))
+      if(stepOut){
+        const rest=hip.clone().add(xyz(sign*.251,-.086,-.072).applyQuaternion(facing))
+        const waist=hip.clone().add(xyz(-.184,.124,-.038).applyQuaternion(facing))
+        goal.lerp(rest,stepOut)
+        goal.lerp(female?(sign>0?mouth:waist):temple,react)
+      }
       const reach=goal.sub(shoulder)
       reach.setLength(Math.min(female?.51:.567,Math.max(.12,reach.length()-.08))).add(shoulder)
-      chain(arm,shoulder,reach,xyz(sign*.35,-1,.73).applyQuaternion(facing),facing)
+      const elbow=xyz(sign*.35,-1,.73).lerp(
+        xyz(sign*(female?.68:1.1),female?-.83:-.15,female&&sign<0?.63:-.82),react)
+      chain(arm,shoulder,reach,elbow.applyQuaternion(facing),facing)
       const grip=joint[arm+2]
       const knuckles=xyz(sign*.052,-.068,-.039).normalize()
+      if(shock){
+        const direction=(female?mouth:temple).sub(reach).normalize()
+        grip.quaternion.slerp(new T.Quaternion().setFromUnitVectors(knuckles,direction),shock)
+      }
       if(!female&&t>.73){
         const wheelGrip=new T.Quaternion().setFromUnitVectors(knuckles,xyz(sign*.003,.048,-.083).normalize())
         grip.quaternion.slerp(wheelGrip,ease(t,sign>0?.92:.73,1))

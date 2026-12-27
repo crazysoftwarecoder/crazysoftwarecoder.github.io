@@ -17,6 +17,24 @@ function clock(s){
   s=Math.round(s*10)/10
   return Math.floor(s/60)+':'+(s%60).toFixed(1).padStart(4,'0')
 }
+const wreckLimit=2.15
+function startWreck(){
+  state='wreck'
+  a.wreck=0
+  a.wreckSide=a.x>0?-1:1
+  a.damage.front=1
+  a.impactSpeed=Math.max(a.impactSpeed||0,a.v)
+  a.damage[a.wreckSide>0?'right':'left']=1
+  a.gas=a.rpm=0
+  a.v=Math.min(a.v,12)
+  keys.clear()
+  touches.clear()
+  centerSteering()
+  document.querySelectorAll('.held').forEach(e=>e.classList.remove('held'))
+  $('main').hidden=true
+  music.pause()
+  audio?.blow()
+}
 function menu(done=false){
   if(state!=='drive')return
   state=done?'done':'paused'
@@ -58,6 +76,12 @@ function depart(){
 $('#skipRide').onclick=depart
 $('canvas').onclick=depart
 go.onclick=()=>{
+  if(state==='wrecked'){
+    hood=0
+    document.body.classList.remove('inside')
+    $('#camera').textContent='Hood'
+    state='done'
+  }
   if(state==='done'){
     launch=null
     activeTurn=null
@@ -92,6 +116,7 @@ $('#sound').onclick=e=>{
 }
 const key=e=>({ArrowLeft:'a',ArrowRight:'d',ArrowUp:'w',ArrowDown:'s',' ':'hand'})[e.key]||e.key.toLowerCase()
 addEventListener('keydown',e=>{
+  if(state==='wrecked'&&!e.repeat&&['Enter','r'].includes(key(e))){e.preventDefault();return go.click()}
   if(state==='boarding'&&['w','a','s','d','hand','Enter','Escape'].includes(key(e)))depart()
   if(state==='drive'&&key(e)==='hand')e.preventDefault()
   if(e.repeat)return
@@ -201,6 +226,46 @@ let last=0,remainder=0,launch=null,freezeStart=0,freezeWidth=0,freezeHeight=0
 function frame(now){
   const dt=Math.min(.12,Math.max(0,(now-last)/1000))
   last=now
+  if(state==='wreck'||state==='wrecked'){
+    if(a.wreck<9||freezeWidth!==innerWidth||freezeHeight!==innerHeight){
+      a.wreck+=dt
+      a.time+=dt
+      // Let the car rebound off the barrier before either door opens.
+      if(a.wreck<.95){
+        const pull=1-Math.exp(-dt*5.6)
+        a.x+=(Math.max(-2.32,Math.min(2.32,a.x))-a.x)*pull
+        a.angle*=1-pull
+      }
+      a.v=Math.max(0,a.v-15*dt)
+      a.s=Math.min(lengthM,a.s+a.v*dt)
+      a.roll=-a.wreckSide*.085*Math.min(1,Math.max(0,(a.wreck-.24)*3))
+      a.pitch=-Math.abs(a.roll)*.53
+      for(const pair of Object.values(a.wheels)){
+        pair.left+=a.v*dt/.347
+        pair.right+=a.v*dt/.347
+      }
+      for(const car of a.traffic){
+        const gap=(a.s-car.s)*car.dir
+        if(gap>0&&gap<28){car.braking=true;car.v=Math.min(car.v,Math.max(0,(gap-9)*.79))}
+        car.s+=car.v*car.dir*dt
+      }
+      render(a,dt,0)
+      freezeWidth=innerWidth;freezeHeight=innerHeight
+    }
+    if(state==='wreck'&&a.wreck>6.75){
+      state='wrecked'
+      audio?.pause()
+      $('section').className='overlay arrival wrecked'
+      $('small').textContent='Engine failure  /  Run over'
+      $('h1').textContent='Wrecked'
+      $('p').textContent=(a.s/1000).toFixed(2)+' km   ·   '+hits+' impacts'
+      $('#restart').hidden=true
+      go.textContent='Reset car ↻'
+      $('section').hidden=false
+    }
+    requestAnimationFrame(frame)
+    return
+  }
   if(state==='boarding'){
     const previous=a.boarding
     a.boarding=Math.min(1,a.boarding+dt/4.45)
@@ -221,15 +286,28 @@ function frame(now){
     if(launch===null&&input.gas)launch=a.time
     remainder+=dt
     while(remainder>=1/120){
+      const approachSpeed=a.v
       step(a,input,1/120)
+      const rail=a.x>0?'right':'left'
       const trafficHit=advanceTraffic(a,1/120)
       const force=Math.max(trafficHit,a.contact)
       if(force>.25&&a.time-lastHit>1.1){
-        impactLabel=trafficHit>.25?'Traffic contact':'Rail contact'
+        const vehicle=trafficHit>a.contact
+        const zone=vehicle?a.struck:rail
+        const severity=Math.min(1,.085+force*.043)
+        if(zone==='front')a.impactSpeed=approachSpeed
+        a.damage[zone]=Math.min(1,a.damage[zone]+severity)
+        a.damageTotal+=severity
+        impactLabel=(vehicle?'Traffic':'Rail')+' · '+zone+(severity>.48?' dent':' scrape')
         audio?.impact(force)
         hits++
         penalty+=force>4?5:3
         lastHit=a.time
+        if(a.damageTotal>=wreckLimit){
+          startWreck()
+          requestAnimationFrame(frame)
+          return
+        }
       }
       remainder-=1/120
     }
@@ -240,7 +318,7 @@ function frame(now){
     $('#place').innerHTML=(a.s<650?'Kochelsee':a.s<1650?'Kesselberg':a.s<2650?'Alpenpass':a.s<3600?'Talabfahrt':'Walchensee')+'<label>'+((lengthM-a.s)/1000).toFixed(2)+' km remaining</label>'
     const tourTime=clock(a.time-(launch??a.time)+penalty)
     const gradePct=Math.round(100*grade(a.s))
-    $('#time').textContent=tourTime+(hits?'  +'+penalty+'s':'')
+    $('#time').textContent=tourTime+(hits?'  +'+penalty+'s  ·  '+Math.floor(a.damageTotal/wreckLimit*100)+'% damage':'')
     $('#time').classList.toggle('impact',a.time-lastHit<1.1)
     if(!activeTurn||a.s>activeTurn.end||activeTurn.start-a.s>240){
       const next=corners.find(c=>c.end>=a.s&&Math.abs(c.k)>.012)

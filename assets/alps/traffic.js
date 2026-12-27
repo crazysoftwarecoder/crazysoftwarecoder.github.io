@@ -15,6 +15,10 @@ function vehicle(id,s,dir){
 export function advanceTraffic(a,dt){
   const cars=a.traffic
   let impact=0
+  a.struck=null
+  function hit(force,zone){
+    if(force>impact){impact=force;a.struck=zone}
+  }
   for(const c of cars){
     if(c.s>lengthM+120&&c.dir>0)continue
     if(c.s< -56&&c.dir<0){
@@ -50,19 +54,20 @@ export function advanceTraffic(a,dt){
     c.touching=true
     if(c.dir===1&&gap>3.98){
       // Match the lead car's speed until the player pulls out to pass.
-      if(first)impact=Math.max(impact,a.v-c.v)
+      if(first)hit(a.v-c.v,'front')
       a.s=c.s-4.63
       a.v=Math.min(a.v,c.v)
     }else if(c.dir===1&&gap< -3.98){
+      if(first)hit(c.v-a.v,'rear')
       c.s=a.s-4.63
       c.v=Math.min(c.v,a.v)
     }else{
       // A sideswipe sheds speed and separates the vehicles laterally.
       const side=c.dir<0?(c.avoid===1?-1:1):-1
       if(first&&c.dir<0&&gap>=3.98){
-        impact=Math.max(impact,a.v+c.v)
+        hit(a.v+c.v,'front')
         a.v*=.27
-      }else if(first)impact=Math.max(impact,Math.abs(a.side)+Math.abs(a.angle*a.v))
+      }else if(first)hit(Math.abs(a.side-dx)+Math.abs(a.angle*a.v),c.x>a.x?'right':'left')
       a.x=clamp(c.x+side*width,-3.7,3.7)
       c.x=a.x-side*width
       a.angle*=.65

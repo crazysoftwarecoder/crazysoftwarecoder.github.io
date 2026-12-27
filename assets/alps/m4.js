@@ -1,9 +1,12 @@
+import {wreckEffects} from './wreck.js'
+import {bodyDamage,breakaways,bonnetMotion} from './damage.js'
 import {boarding} from './boarding.js'
 import {pane,surround} from './windscreen.js'
 import {horizonGLSL} from './horizon.js'
 import * as T from './three.module.min.js'
 
-export function buildM4(scene,map,sky,people){
+export function buildM4(scene,map,sky,people,point){
+  const debris=breakaways(scene,point)
   function group(parent,x=0,y=0,z=0){
     const g=new T.Group()
     parent.add(g)
@@ -148,7 +151,35 @@ export function buildM4(scene,map,sky,people){
       #include <opaque_fragment>
     `)
   }
-  surface(hoodRows,lacquer)
+  const bonnet=new T.Group(),bay=new T.Group()
+  bonnet.add(surface(hoodRows,lacquer))
+  bonnet.add(surface(hoodRows.map(row=>row.map(([x,y,z])=>[x,y-.026,z])),trim))
+  for(const side of [-1,1]){
+    const rim=hoodRows.map(row=>row[side<0?0:row.length-1])
+    bonnet.add(surface(rim.map(([x,y,z])=>[[x,y,z],[x,y-.026,z]]),paint))
+    line(bonnet,black,.022,[[side*.42,.724,-2.205],[side*.52,.772,-1.83],[side*.54,.843,-1.076]])
+    line(bonnet,trim,.027,[[side*.501,.822,-1.19],[0,.79,-1.84],[side*.413,.73,-2.20]])
+  }
+  bonnet.add(surface(hoodRows[0].map(([x,y,z])=>[[x,y,z],[x,y-.026,z]]),paint))
+  // Inline-six cover, charge pipes, air boxes, cross-brace and radiator.
+  box(bay,black,0,.523,-1.477,1.45,.236,1.30)
+  box(bay,trim,0,.725,-1.538,.541,.191,.859)
+  box(bay,black,0,.823,-1.538,.298,.032,.81)
+  box(bay,rubber,0,.665,-2.127,1.21,.105,.134)
+  for(let i=-11;i<=11;i++)box(bay,trim,i*.05,.727,-2.128,.019,.019,.156)
+  for(const side of [-1,1]){
+    box(bay,rubber,side*.479,.695,-1.85,.303,.14,.366)
+    line(bay,chrome,.024,[[side*.61,.804,-1.25],[side*.461,.836,-1.53],[side*.19,.842,-1.96],[0,.747,-2.109]])
+    line(bay,rubber,.059,[[side*.312,.713,-1.281],[side*.32,.74,-1.594],[side*.4,.759,-1.78]])
+    oval(bay,trim,side*.538,.755,-1.249,.129,.064,.139)
+    oval(bay,chrome,side*.538,.811,-1.249,.039,.013,.039)
+    for(let i=0;i<7;i++)box(bay,black,side*.48,.776,-1.708-i*.045,.277,.024,.013)
+    box(bay,chrome,side*.195,.824,-1.545,.015,.016,.677)
+  }
+  for(let i=0;i<3;i++)box(bay,mat([0x158bc2,0x15499e,0xbf1515][i]),(i-1)*.041,.846,-1.785,.039,.015,.088).rotation.y=-.32
+  box(bay,red,.513,.754,-1.008,.164,.106,.143)
+  batch(bay)
+  batch(bonnet)
   const intake=mat(0x121617,.55,.28)
   for(const side of [-1,1]){
     const inset=(u,z,y=.002)=>{
@@ -156,7 +187,7 @@ export function buildM4(scene,map,sky,people){
       p[1]+=y
       return p
     }
-    line(body,black,.0028,Array.from({length:15},(_,i)=>inset(.957-i*.002,-2.285+i*.102)))
+    line(bonnet,black,.0028,Array.from({length:15},(_,i)=>inset(.957-i*.002,-2.285+i*.102)))
   }
   // G83 front fascia. Cross sections follow the grille shoulders, the
   // projecting bumper ridge and the recessed lower air guides.
@@ -211,7 +242,11 @@ export function buildM4(scene,map,sky,people){
       box(body,chrome,...face(.217,.615,.045),.047,.015,.004)
       box(body,trim,...face(.163,.274,.042),.151,.088,.02)
     }
-    line(body,trim,.021,[face(0,.138),face(.45,.137),face(.767,.152),[sign*.913,.16,-2.289]])
+    const lip=debris.part(body,'front',sign<0?.36:.81,sign*.51,.155,-2.38)
+    const cover=surface([[0,.137,-2.462],[.28,.141,-2.458],[.544,.152,-2.433],[.73,.16,-2.392],[.91,.174,-2.289]].map(([x,y,z])=>
+      [[sign*x,y,z+.08],[sign*x,y,z],[sign*x,y+.043,z-.002],[sign*x,y+.047,z+.085]]),paint.clone())
+    lip.add(cover)
+    line(lip,trim,.021,[face(0,.138),face(.45,.137),face(.767,.152),[sign*.913,.16,-2.289]])
   }
   oval(body,chrome,0,.692,-2.442,.042,.024,.023)
   oval(body,mat(0x1053a5),0,.694,-2.451,.033,.019,.02)
@@ -223,10 +258,11 @@ export function buildM4(scene,map,sky,people){
   ink.fillStyle='#104995';ink.fillRect(0,0,51,112)
   ink.fillStyle='white';ink.font='bold 32px Arial';ink.fillText('D',14,97)
   ink.fillStyle='#161817';ink.font='bold 90px Arial';ink.fillText('M  CR 408',65,89)
-  box(body,trim,0,.413,-2.508,.552,.123,.02)
+  const tag=debris.part(body,'front',.54,0,.413,-2.508)
+  box(tag,trim,0,.413,-2.508,.552,.123,.02)
   const registration=new T.CanvasTexture(plate)
   registration.colorSpace=T.SRGBColorSpace
-  const plateFace=mesh(body,new T.PlaneGeometry(.538,.111),new T.MeshBasicMaterial({map:registration}),0,.413,-2.52)
+  const plateFace=mesh(tag,new T.PlaneGeometry(.538,.111),new T.MeshBasicMaterial({map:registration}),0,.413,-2.52)
   plateFace.rotation.y=Math.PI
   // Project contact occlusion in the wheel coordinate system.
   const shadow=document.createElement('canvas')
@@ -285,7 +321,7 @@ export function buildM4(scene,map,sky,people){
       mesh(door,moving,paint,0,0,0)
     }
     box(body,trim,X(.735),.217,-.11,.255,.083,1.49)
-    box(door,trim,X(.79),.566,-.11,.116,.682,1.453)
+    box(door,trim,X(.768),.566,-.11,.072,.682,1.453)
     box(door,leather,X(.729),.715,-.11,.027,.24,1.35)
     line(door,chrome,.009,[[X(.708),.837,-.75],[X(.708),.848,.19],[X(.708),.873,.56]])
     line(door,trim,.032,[[X(.722),.689,-.38],[X(.669),.68,-.22],[X(.677),.699,.26],[X(.724),.719,.32]])
@@ -366,7 +402,10 @@ export function buildM4(scene,map,sky,people){
       }
       wheel.add(tread.clone())
     }
-    box(body,trim,X(.874),.161,0,.093,.084,2.04)
+    const skirt=debris.part(body,side<0?'left':'right',.74,X(.874),.161,.46)
+    box(body,trim,X(.874),.161,-.516,.093,.074,1.02)
+    box(skirt,trim,X(.874),.161,.506,.093,.074,1.02)
+    line(skirt,paint.clone(),.019,[[X(.91),.19,0],[X(.925),.2,.77],[X(.94),.242,.99]])
     const handle=seam([[.42,.815]])[0][0]
     oval(door,trim,handle,.815,.42,.011,.028,.105)
     oval(door,paint,handle+X(.008),.821,.42,.019,.018,.112)
@@ -413,10 +452,11 @@ export function buildM4(scene,map,sky,people){
     line(body,chrome,.004,[[X(.738),1,.62],[X(.713),1.022,.802],[X(.58),1.026,.88],[0,1.026,.88]])
     line(door,trim,.021,[[X(.788),.937,-.72],[X(.777),.97,.42],[X(.748),.99,.62]])
     line(body,trim,.021,[[X(.748),.99,.62],[X(.721),1.012,.8],[X(.58),1.015,.877],[0,1.015,.877]])
-    line(door,trim,.029,[[X(.85),.91,-.63],[X(1),.951,-.69]])
-    oval(door,paint,X(1.005),.995,-.69,.122,.074,.09)
-    oval(door,trim,X(1.005),.995,-.638,.123,.071,.057)
-    oval(door,chrome,X(1.005),.995,-.594,.102,.055,.015)
+    const mirror=debris.part(door,side<0?'left':'right',.35,X(.985),.989,-.657)
+    line(mirror,trim,.029,[[X(.85),.91,-.63],[X(1),.951,-.69]])
+    oval(mirror,paint.clone(),X(1.005),.995,-.69,.122,.074,.09)
+    oval(mirror,trim,X(1.005),.995,-.638,.123,.071,.057)
+    oval(mirror,chrome,X(1.005),.995,-.594,.102,.055,.015)
   }
   const windshield=surface(Array.from({length:17},(_,i)=>
     Array.from({length:33},(_,j)=>pane(j/16-1,i/16))),glass)
@@ -488,11 +528,12 @@ export function buildM4(scene,map,sky,people){
       mesh(body,new T.TorusGeometry(.054,.0043,6,28),chrome,x*side,.287,2.453)
       mesh(body,new T.CircleGeometry(.05,28),black,x*side,.287,2.454)
     }
-    for(const x of [.193,.522])box(body,trim,x*side,.307,2.361,.019,.176,.154)
-    box(body,trim,.371*side,.317,2.314,.375,.172,.17)
-    box(body,black,.117*side,.288,2.364,.012,.129,.168)
-    line(body,trim,.018,[[side*.165,.237,2.426],[side*.318,.225,2.434],[side*.479,.231,2.408],[side*.558,.264,2.388]])
-    line(body,trim,.014,[[side*.708,.314,2.335],[side*.587,.436,2.409],[side*.426,.45,2.432],[side*.17,.453,2.453],[0,.453,2.455]])
+    const valance=debris.part(body,'rear',side<0?.32:.76,.356*side,.293,2.39)
+    for(const x of [.193,.522])box(valance,trim,x*side,.307,2.361,.019,.176,.154)
+    box(valance,trim,.371*side,.317,2.314,.375,.172,.17)
+    box(valance,black,.117*side,.288,2.364,.012,.129,.168)
+    line(valance,trim,.018,[[side*.165,.237,2.426],[side*.318,.225,2.434],[side*.479,.231,2.408],[side*.558,.264,2.388]])
+    line(valance,trim,.014,[[side*.708,.314,2.335],[side*.587,.436,2.409],[side*.426,.45,2.432],[side*.17,.453,2.453],[0,.453,2.455]])
     // Wrap the lamp housing and tail seam around the quarter panel.
     const lens=[[1.977,.904,.906,.908],[2.008,.913,.868,.918],[2.073,.92,.803,.918],[2.148,.914,.778,.92],[2.206,.91,.767,.917]]
     surface(lens.map(([z,x,y,h])=>[[side*x,y,z],[side*(x+.012),y*.5+h*.5,z],[side*(x-.025),h,z]]),red)
@@ -556,18 +597,27 @@ export function buildM4(scene,map,sky,people){
   body.remove(cockpit,brake,outerCabin)
   for(const node of [body,cockpit,brake,outerCabin,...wheels.map(w=>w.wheel)])batch(node)
   body.add(cockpit,brake,outerCabin)
+  const wreck=wreckEffects(frame,wheels)
+  const wear=bodyDamage([paint,lacquer,enamel])
+  wear.register(body)
+  wear.register(bonnet)
+  body.add(bay)
+  const swingBonnet=bonnetMotion(scene,body,point,bonnet,bay)
   const occupants=doors.map((door,i)=>{
     const side=i?1:-1
     batch(door)
+    wear.register(door)
     const hinge=group(body,side*.85,0,-.84)
     door.position.copy(hinge.position).negate()
     hinge.add(door)
     const pose=boarding(body,side,people[i])
     return (progress,a,hood)=>{
-      const t=progress<0?progress:T.MathUtils.clamp((progress-i*.044)/.956,0,1)
+      const t=a.wreck!=null?T.MathUtils.clamp(1-(a.wreck-.9-i*.27)/2.64,0,1):
+        progress<0?progress:T.MathUtils.clamp((progress-i*.044)/.956,0,1)
       hinge.rotation.y=side*pose(t,a,hood)
     }
   })
+  debris.mount(batch)
   frame.traverse(o=>{
     if(o.isMesh&&(o.isSkinnedMesh||o.material.depthWrite)&&o!==plane&&o!==windshield){o.castShadow=true;o.receiveShadow=true}
   })
@@ -577,6 +627,7 @@ export function buildM4(scene,map,sky,people){
   const spring={pitch:0,roll:0,vPitch:0,vRoll:0}
   let prevTime=0
   return function draw(a,p,h,grade,bank,hood=false){
+    wear.update(a.damage)
     frame.position.copy(p)
     // Yaw around the local road normal so a drift on a bank keeps tire contact.
     frame.rotation.set(grade,-h,bank,'YXZ')
@@ -599,6 +650,9 @@ export function buildM4(scene,map,sky,people){
     body.position.z=-.4*sin(spring.pitch)
     body.position.y=Math.min(.012,Math.max(0,1.41*Math.abs(spring.pitch)+.8*Math.abs(spring.roll)-.042))
     for(const animate of occupants)animate(a.boarding??1,a,hood)
+    wreck(a)
+    debris.update(a,dt)
+    swingBonnet(a,dt)
     brake.visible=a.brake>.12||a.lock>.2
     light.color.set(brake.visible?0xff4e3d:0xff1224)
     for(const {hub,wheel,front} of wheels){
