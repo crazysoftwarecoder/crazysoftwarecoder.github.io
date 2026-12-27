@@ -666,3 +666,26 @@ main:has(.arc){max-width:1110px}
 
 html.gorge-landscape,html.gorge-landscape body{touch-action:pan-x pan-y}
 html.gorge-landscape .arc input{font-size:16px}
+
+.games {
+  display: flex;
+  gap: 24px;
+  border-bottom: 1px solid var(--color-border);
+}
+.games a {
+  padding: 10px 0;
+  font: 500 14px var(--font-sans);
+  color: var(--color-text-light);
+  text-decoration: none;
+}
+.game-library { padding: 3rem 0; }
+.game-library h1 { font: 500 clamp(48px, 8vw, 82px)/1.1 var(--font-serif); letter-spacing: -.055em; }
+.game-library h1 span, .game-library .games a::after { color: #ff5325; }
+.game-library .games { flex-direction: column; gap: 0; }
+.game-library .games a {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 1.6rem 0; border-top: 1px solid var(--color-border);
+  font-size: clamp(24px, 4vw, 35px); letter-spacing: -.04em; color: var(--color-primary);
+}
+.game-library .games a::after { content: "→"; }
+.game-library .games a:hover { color: var(--color-accent); }

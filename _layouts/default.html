@@ -63,7 +63,7 @@
     <!-- Canonical URL -->
     <link rel="canonical" href="{{ site.url }}{{ site.baseurl }}{{ page.url }}" />
 
-    <link rel="stylesheet" href="{{ site.baseurl }}/style.css{% if page.url == "/play/" %}?v=33{% endif %}">
+    <link rel="stylesheet" href="{{ site.baseurl }}/style.css{% if page.arcade %}?v=34{% endif %}">
     <link rel="alternate" type="application/rss+xml" title="{{ site.name }}" href="{{ site.baseurl }}/feed.xml">
 
     <!-- Structured Data (JSON-LD) for Blog Posts -->
@@ -114,7 +114,7 @@
         <nav class="site-nav">
           <a href="{{ site.baseurl }}/about" class="nav-link">About</a>
           <a href="{{ '/open-source/' | relative_url }}" class="nav-link" {% if page.url == "/open-source/" %}aria-current="page"{% endif %}>Open Source</a>
-          <a href="{{ site.baseurl }}/play/" class="nav-link" {% if page.url == "/play/" %}aria-current="page"{% endif %}>Play</a>
+          <a href="{{ site.baseurl }}/play/" class="nav-link" {% if page.arcade %}aria-current="page"{% endif %}>Play</a>
           <a href="{{ site.baseurl }}/resume/AshwanthFernando-Global.pdf" class="nav-link" id="resume-link">Resume</a>
           <a href="/where-it-grows/" class="nav-link">Where it Grows</a>
           <a href="https://github.com/crazysoftwarecoder" class="nav-link" target="_blank" rel="noopener noreferrer">GitHub</a>
@@ -150,6 +150,5 @@
 
     <script src="{{ site.baseurl }}/assets/js/dark-mode-toggle.js"></script>
     <script src="{{ site.baseurl }}/assets/js/resume-header.js"></script>
-    {% if page.url == "/play/" %}<script src="{{ site.baseurl }}/assets/js/canopy.js?v=47"></script>{% endif %}
   </body>
 </html>
