@@ -144,8 +144,7 @@ addEventListener('gamepaddisconnected',()=>{
 })
 function sampleControls(input){
   const keyboard=Number(keys.has('d'))-Number(keys.has('a'))
-  // Absolute position already expresses the requested wheel angle. Do not
-  // apply the gamepad curve or the key-hold ramp to a thumb drag.
+  // Send raw thumb travel to the touch steering curve in the physics step.
   if(!keyboard&&(owner!==null||slider.valueAsNumber)){
     input.steer=slider.valueAsNumber/100
     input.slider=true

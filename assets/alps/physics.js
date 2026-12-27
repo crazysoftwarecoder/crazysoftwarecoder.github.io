@@ -85,7 +85,10 @@ export function step(a,input,dt){
   // Follow the touchscreen on this physics tick, including reversals. A
   // release centers the rack immediately. Tire forces still govern body yaw.
   a.directSteer=!!input.slider||(!steer&&a.directSteer===true)
-  a.wheel=a.directSteer?steer*steerLimit:follow(a.wheel,steerTarget,reversing?20:steer?rate:33)
+  // Give short thumb strokes more authority while keeping the end of
+  // the slider progressive. Full lock still depends on speed.
+  const thumb=steer*(1+.68*(1-abs(steer)))
+  a.wheel=a.directSteer?thumb*steerLimit:follow(a.wheel,steerTarget,reversing?20:steer?rate:33)
   a.prevSteer=steer
   a.gas=follow(a.gas,input.gas&&!input.brake&&!input.hand?clamp(Number(input.gas),0,1):0,12)
   a.brake=follow(a.brake,clamp(Number(input.brake||0),0,1),16)
@@ -117,7 +120,8 @@ export function step(a,input,dt){
   // At parking speeds the kinematic axle constraint below takes over. A
   // turned steering wheel alone must not generate tire force at rest.
   const rolling=smooth(v/5)
-  const f=sideForce(frontSlip,frontLoad,fxF,68)*rolling
+  const response=a.directSteer&&!input.hand?(1-a.lock)*smooth(v/5)*(1-.55*smooth((v-24)/19)):0
+  const f=sideForce(frontSlip,frontLoad,fxF,68+34*response)*rolling
   const r=sideForce(rearSlip,rearLoad,fxR,80)*(1-.94*a.lock)*rolling
   const drag=.14+.000255*v*v+(.22+.008*v)*(1-a.gas)+off*v*.28
   const acc=fxF*cos(a.wheel)+fxR-drag-9.81*hill-f*sin(a.wheel)
@@ -132,7 +136,9 @@ export function step(a,input,dt){
   const safeYaw=grip*9.81/forward
   const targetYaw=clamp(v*Math.tan(a.wheel)/wheelbase,-safeYaw,safeYaw)
   const stability=smooth((abs(rearSlip)-.035)/.105)*(1-a.lock)
-  a.yaw=follow(a.yaw,targetYaw,stability*11)
+  // Fast touch turn-in and countersteer. Bound the requested turn rate
+  // by available grip, and leave handbrake slides to the tire model.
+  a.yaw=follow(a.yaw,targetYaw,stability*11+response*(steer?9:14))
   // At extreme sideslip the front axle acts to arrest the spin, even
   // under sustained rear lock. Use the car's velocity, never road heading.
   const drift=atan(a.side/forward)
