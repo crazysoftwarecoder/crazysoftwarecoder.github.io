@@ -1,3 +1,4 @@
+import {motorists} from './motorists.js'
 import {flight} from "./flight.js"
 import {horizonGLSL} from './horizon.js'
 import {pass} from './pass.js'
@@ -433,6 +434,7 @@ export async function world(canvas){
   for(let s=-80;s<lengthM+500;s+=80)chunks.push(chunk(s))
   const mirror=rearView(renderer,scene,chassis,chunks,mobile)
   let cabin
+  const traffic=motorists(scene,point)
   const fly=flight(scene,point)
   const updatePass=pass(scene,point,mobile)
   const updateBoats=lakeside(scene,point,heading)
@@ -585,6 +587,7 @@ export async function world(canvas){
       sun.target.position.addScaledVector(axis,Math.round(projected/texel)*texel-projected)
     }
     sun.position.copy(sun.target.position).add(sunlight)
+    traffic(a,hood)
     fly(a)
     updatePass(a,camera)
     updateBoats(s,a.time)

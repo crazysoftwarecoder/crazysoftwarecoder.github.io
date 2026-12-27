@@ -1,12 +1,54 @@
 import {air} from './air.js'
 import * as T from './three.module.min.js'
 
+// Touch devices use a short radial shutter at the edges of the road.
+// Leave the car, cockpit and central sightline in focus.
+function edgeBlur(renderer,scene,camera,direct,motion){
+  const target=new T.WebGLRenderTarget(1,1,{colorSpace:T.SRGBColorSpace,samples:Math.min(2,renderer.capabilities.maxSamples)})
+  const dims=new T.Vector2(),post=new T.Scene(),screen=new T.OrthographicCamera(-1,1,1,-1,0,1)
+  const lens=new T.ShaderMaterial({
+    uniforms:{image:{value:target.texture},speed:{value:0},mode:{value:0}},
+    vertexShader:`varying vec2 p;void main(){p=uv;gl_Position=vec4(position.xy,0.,1.);}`,
+    fragmentShader:`
+      varying vec2 p;
+      uniform float speed,mode;
+      uniform sampler2D image;
+      void main(){
+        vec2 radial=p-vec2(.5,.54);
+        float fringe=smoothstep(.26,.5,abs(radial.x));
+        if(mode>.5)fringe*=smoothstep(mode>1.5?.5:.32,.61,p.y);
+        vec2 v=radial*fringe*speed*.0045;
+        vec3 c=texture2D(image,p).rgb;
+        if(fringe>.01)c=.4*c+.2*(texture2D(image,p-v).rgb+texture2D(image,p-2.*v).rgb+texture2D(image,p-3.*v).rgb);
+        gl_FragColor=vec4(c,1.);
+        #include <colorspace_fragment>
+      }`,
+    depthTest:false,depthWrite:false
+  })
+  post.add(new T.Mesh(new T.PlaneGeometry(2,2),lens))
+  let slow=0
+  return (a,dt,hood,cost)=>{
+    if(slow>36||!dt||a.v<14||motion.matches)return direct()
+    slow=cost>30?slow+1:Math.max(0,slow-1)
+    renderer.getDrawingBufferSize(dims)
+    target.setSize(dims.x,dims.y)
+    lens.uniforms.speed.value=T.MathUtils.smoothstep(a.v,14,34)
+    lens.uniforms.mode.value=Number(hood)
+    renderer.setRenderTarget(target)
+    renderer.render(scene,camera)
+    renderer.setRenderTarget(null)
+    renderer.render(post,screen)
+  }
+}
+
 // Reproject the static world between frames. Car and hood are excluded
 // in the depth mask via distance / screen bounds. Nearby moving surfaces
 // should stay sharp while the scenery crosses the camera's field of view.
 export function optics(renderer,scene,camera,mobile,sun){
   const direct=()=>renderer.render(scene,camera)
-  if(mobile||!renderer.capabilities.isWebGL2||!renderer.extensions.has('EXT_color_buffer_float'))return direct
+  const motion=matchMedia('(prefers-reduced-motion: reduce)')
+  if(!renderer.capabilities.isWebGL2)return direct
+  if(mobile||!renderer.extensions.has('EXT_color_buffer_float'))return edgeBlur(renderer,scene,camera,direct,motion)
   const depth=new T.DepthTexture(1,1,T.UnsignedIntType)
   const target=new T.WebGLRenderTarget(1,1,{
     type:T.HalfFloatType,depthTexture:depth,samples:Math.min(4,renderer.capabilities.maxSamples)
@@ -110,7 +152,7 @@ export function optics(renderer,scene,camera,mobile,sun){
     current.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
     reproj.copy(current).invert().premultiply(prev)
     const enabled=valid&&lastMode===hood&&dt>.001&&dt<.06&&a.time>.15
-    lens.uniforms.shutter.value=enabled?Math.min(.48,.007/dt):0
+    lens.uniforms.shutter.value=enabled&&!motion.matches?Math.min(.69,.0105/dt)*T.MathUtils.smoothstep(a.v,10,27):0
     lens.uniforms.cameraMode.value=Number(hood)
     prev.copy(current)
     valid=true

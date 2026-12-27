@@ -64,7 +64,7 @@ export function step(a,input,dt){
   // A brief tap nudges the wheel. Holding progressively gives the driver
   // the rest of the rack, with less steering travel at motorway speeds.
   a.steerTime=steer?(steer*a.prevSteer>0?a.steerTime+dt:dt):0
-  const rack=.325+.675*smooth(a.steerTime/.54)
+  const rack=.325+.675*smooth(a.steerTime/.46)
   // Keep countersteer available as the rear tires hook up. Latch only
   // during a handbrake slide, not during ordinary left/right corrections.
   if(!steer||input.hand||steer*a.catchDirection<0)a.catchDirection=0
@@ -78,7 +78,11 @@ export function step(a,input,dt){
   const damping=clamp(a.yaw*.081,-steerLimit*.36,steerLimit*.36)
   const steerTarget=steer?steer*inputGain*steerLimit:-damping*(1-a.lock)*smooth(v/10)
   const reversing=steer*a.wheel<0
-  a.wheel=follow(a.wheel,steerTarget,reversing?20:steer?12:25)
+  // Shorten turn-in while retaining the original filtering near neutral
+  // for small gamepad corrections. Full-lock travel is speed-limited above.
+  const intent=smooth((abs(steer)-.10)/.23)
+  const rate=input.hand||a.catchDirection?12:12+2.4*intent
+  a.wheel=follow(a.wheel,steerTarget,reversing?20:steer?rate:33)
   a.prevSteer=steer
   a.gas=follow(a.gas,input.gas&&!input.brake&&!input.hand?clamp(Number(input.gas),0,1):0,12)
   a.brake=follow(a.brake,clamp(Number(input.brake||0),0,1),16)
@@ -132,7 +136,7 @@ export function step(a,input,dt){
   const recovery=smooth((abs(drift)-.20)/.16)
   a.yaw=follow(a.yaw,clamp(2.7*drift,-.9,.9),recovery*21)
   if(!steer&&!input.hand){
-    a.yaw=follow(a.yaw,0,4.2*(1-a.lock))
+    a.yaw=follow(a.yaw,0,5.8*(1-a.lock))
   }
   if(v<5){
     const k=52*(1-v/5)

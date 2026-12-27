@@ -1,14 +1,18 @@
+import {radio} from './radio.js'
+import {newTraffic,advanceTraffic} from './traffic.js'
 import {tour} from './tour.js'
 import {createSound} from './sound.js'
 import {world} from './world.js'
 import {step,createCar,lengthM,curvature,snow,grade} from './physics.js'
 const $=s=>document.querySelector(s)
-let hood=0,a=createCar(),state='ready',render
+function startCar(){return {...createCar(),traffic:newTraffic()}}
+let hood=0,a=startCar(),state='ready',render
 const keys=new Set(),touches=new Map(),go=$('#go')
 const held=k=>keys.has(k)||[...touches.values()].includes(k)
 const updateTour=tour()
+const music=radio($('#music'),$('#track'))
 let audio,muted=false
-let hits=0,lastHit=-5,penalty=0
+let impactLabel, hits=0,lastHit=-5,penalty=0
 function clock(s){
   s=Math.round(s*10)/10
   return Math.floor(s/60)+':'+(s%60).toFixed(1).padStart(4,'0')
@@ -18,16 +22,17 @@ function menu(done=false){
   state=done?'done':'paused'
   keys.clear()
   touches.clear()
-  steeringTouches.clear()
+  centerSteering()
   document.querySelectorAll('.held').forEach(e=>e.classList.remove('held'))
   audio?.pause()
+  music.pause()
   $('main').hidden=true
   $('section').hidden=false
   $('section').className='overlay'
   $('small').textContent='Alpine Run   /   Bavaria'
   $('h1').textContent=done?'Walchensee':'Paused'
   const total=a.time-(launch??a.time)+penalty
-  let result=(a.s/1000).toFixed(2)+' km   ·   '+clock(total)+(hits?'   ·   '+hits+' rail contact'+(hits===1?'':'s')+' (+'+penalty+' s)':'   ·   Clean drive')
+  let result=(a.s/1000).toFixed(2)+' km   ·   '+clock(total)+(hits?'   ·   '+hits+' contact'+(hits===1?'':'s')+' (+'+penalty+' s)':'   ·   Clean drive')
   if(done&&!hits){
     try{
       const best=Number(localStorage.getItem('alpine.clean.v1'))||Infinity
@@ -47,7 +52,7 @@ go.onclick=()=>{
   if(state==='done'){
     launch=null
     activeTurn=null
-    a=createCar()
+    a=startCar()
     hits=penalty=remainder=0
     lastHit=-5
   }
@@ -55,6 +60,7 @@ go.onclick=()=>{
   $('main').hidden=false
   $('section').hidden=true
   last=performance.now()
+  music.resume()
   if(audio)audio.resume()
   else audio=createSound()
 }
@@ -82,19 +88,34 @@ addEventListener('keydown',e=>{
 })
 addEventListener('keyup',e=>keys.delete(key(e)))
 const controls=[...document.querySelectorAll('[data-key]')]
-// A centered tap is full digital input. Slide towards the inner edge to
-// trim steering on long curves without lifting the thumb.
-const steeringTouches=new Map()
+// Give the left thumb exclusive control until it lifts. The other thumb
+// can move between pedals without changing the steering position.
+const slider=$('#steering')
+let owner=null
+function centerSteering(){
+  owner=null
+  slider.value=0
+}
+function steer(e){
+  if(e.pointerId!==owner)return
+  const rect=slider.getBoundingClientRect()
+  const travel=rect.width/2-23
+  slider.value=Math.round(100*(e.clientX-rect.left-rect.width/2)/travel)
+}
+slider.onpointerdown=e=>{
+  e.preventDefault()
+  if(owner!==null||state!=='drive')return
+  owner=e.pointerId
+  slider.setPointerCapture(owner)
+  steer(e)
+}
+slider.onpointermove=steer
+slider.onpointerup=slider.onpointercancel=slider.onlostpointercapture=e=>{
+  if(e.pointerId===owner)centerSteering()
+}
+slider.onkeyup=slider.onblur=()=>{if(owner===null)centerSteering()}
 function track(e,button){
   const id=e.pointerId
-  steeringTouches.delete(id)
-  if(button?.dataset.key==='a'||button?.dataset.key==='d'){
-    const rect=button.getBoundingClientRect()
-    const u=(e.clientX-rect.left)/rect.width
-    const right=button.dataset.key==='d'
-    const magnitude=Math.min(1,Math.max(.1,2.02*(right?u:1-u)))
-    steeringTouches.set(id,right?magnitude:-magnitude)
-  }
   if(button)touches.set(e.pointerId,button.dataset.key)
   else touches.delete(e.pointerId)
   const pressed=new Set(touches.values())
@@ -123,10 +144,11 @@ addEventListener('gamepaddisconnected',()=>{
 })
 function sampleControls(input){
   const keyboard=Number(keys.has('d'))-Number(keys.has('a'))
-  if(!keyboard&&steeringTouches.size){
-    let demand=0
-    for(const amount of steeringTouches.values())demand+=amount
-    input.steer=Math.min(1,Math.max(-1,demand))
+  if(!keyboard&&slider.valueAsNumber){
+    const raw=slider.valueAsNumber/100
+    const fraction=Math.max(0,(Math.abs(raw)-.045)/.955)
+    input.steer=Math.sign(raw)*fraction*(.6+.4*fraction)
+    input.analog=true
   }
   if(!padActive)return
   const gamepad=Array.from(navigator.getGamepads()).find(p=>p?.mapping==='standard')
@@ -170,10 +192,13 @@ function frame(now){
     remainder+=dt
     while(remainder>=1/120){
       step(a,input,1/120)
-      if(a.contact>.25&&a.time-lastHit>1.1){
-        audio?.impact(a.contact)
+      const trafficHit=advanceTraffic(a,1/120)
+      const force=Math.max(trafficHit,a.contact)
+      if(force>.25&&a.time-lastHit>1.1){
+        impactLabel=trafficHit>.25?'Traffic contact':'Rail contact'
+        audio?.impact(force)
         hits++
-        penalty+=a.contact>4?5:3
+        penalty+=force>4?5:3
         lastHit=a.time
       }
       remainder-=1/120
@@ -194,7 +219,7 @@ function frame(now){
     const bend=activeTurn?.k||0
     const recommended=activeTurn?.speed||130
     const cue=$('#cue')
-    cue.textContent=a.time-lastHit<1.1?'Rail contact':a.s>4100?'Finish  '+Math.ceil(lengthM-a.s)+' m':
+    cue.textContent=a.time-lastHit<1.1?impactLabel:a.s>4100?'Finish  '+Math.ceil(lengthM-a.s)+' m':
       Math.abs(bend)>.012?(bend<0?'↰ LEFT   ':'↱ RIGHT   ')+recommended+' km/h':Math.abs(gradePct)>3?(gradePct>0?'Climb  ':'Descent  ')+Math.abs(gradePct)+'%':''
     cue.classList.toggle('warn',a.v*3.6>recommended+7&&Math.abs(bend)>.012)
 

@@ -34,7 +34,7 @@ section.overlay{background:#061016a6;backdrop-filter:blur(6px)}
 @media(pointer:coarse),(max-width:760px){
 aside{display:flex;position:absolute;bottom:max(6vh,env(safe-area-inset-bottom));left:6vw;right:6vw;gap:10px}
 aside button{width:clamp(62px,10vw,98px);height:clamp(74px,20vh,108px);border:1px solid #fff6;border-radius:25px;font-size:22px}
-aside button:nth-child(3){margin-left:auto}
+aside button[data-key=s]{margin-left:auto}
 aside button[data-key=s],aside button[data-key=w]{font-size:11px;letter-spacing:1px}
 aside button[data-key=w]{background:#ffca71;color:black}
 aside button.held{transform:scale(.92);filter:brightness(1.4)}
@@ -73,9 +73,9 @@ body.inside footer{display:none}
 <canvas></canvas>
 <main hidden>
 <div id="meter"></div>
-<header><div id="place"></div><button id="camera" aria-label="Switch camera">Hood</button><button id="sound" aria-label="Toggle engine sound">SFX</button><button id="pause" aria-label="Pause">Ⅱ</button></header>
+<header><div id="place"></div><button id="camera" aria-label="Switch camera">Hood</button><button id="music" aria-label="Music off. Play Altimeter" aria-pressed="false">♫</button><button id="sound" aria-label="Toggle engine sound">SFX</button><button id="pause" aria-label="Pause">Ⅱ</button></header><output id="track" aria-live="polite"></output>
 <div id="timing"><label id="time"></label><label id="cue"></label></div><footer><label id="gear"></label> <b>0</b> <label>km/h</label></footer>
-<svg id="nav" viewBox="-105 -148 210 210" aria-hidden="true"><path/><path/><path/><polygon points="0,-11 8,8 0,5 -8,8"/></svg><aside><button data-key="a">❮</button><button data-key="d">❯</button><button data-key="s">Brake</button><button data-key="w">Gas</button><button data-key="hand">Handbrake</button></aside>
+<svg id="nav" viewBox="-105 -148 210 210" aria-hidden="true"><path/><path/><path/><polygon points="0,-11 8,8 0,5 -8,8"/></svg><aside><input type="range" id="steering" min="-100" max="100" step="1" value="0" aria-label="Steering, release to center"><button data-key="s">Brake</button><button data-key="w">Gas</button><button data-key="hand">Handbrake</button></aside>
 </main>
 <section>
 <a href="/play/">← &nbsp; Play library</a>
