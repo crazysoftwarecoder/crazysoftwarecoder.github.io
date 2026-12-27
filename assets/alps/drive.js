@@ -351,7 +351,14 @@ function frame(now){
 }
 world($('canvas')).then(draw=>{
   render=draw
-  // Compile the cockpit while the handover still covers the canvas.
+  // Prime the GPU behind the start screen. This instant shows flame, smoke,
+  // sparks, the detached wheel and the exposed engine together. Use a spare
+  // car so the following cockpit and chase renders restore a clean start.
+  const preview=startCar()
+  preview.wreck=preview.time=.65
+  preview.wreckSide=1
+  preview.damage.front=preview.damage.right=1
+  render(preview,0,0)
   render(a,0,2)
   render(a,0,0)
   go.disabled=false

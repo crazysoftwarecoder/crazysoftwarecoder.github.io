@@ -22,7 +22,6 @@ function cloud(){
 }
 
 export function wreckEffects(frame,wheels){
-  let effects
   function build(){
     const root=new T.Group()
     frame.add(root)
@@ -38,7 +37,9 @@ export function wreckEffects(frame,wheels){
     }
     const lamp=new T.PointLight(0xff7324,0,4)
     lamp.position.set(0,1.14,-1.55)
-    root.add(lamp)
+    // Changing the light count invalidates shaders across the whole scene.
+    // Keep the lamp registered, dark until impact, even when the debris hides.
+    frame.add(lamp)
     const rays=new T.BufferGeometry()
     const pos=new T.BufferAttribute(new Float32Array(6*72),3)
     rays.setAttribute('position',pos)
@@ -59,17 +60,19 @@ export function wreckEffects(frame,wheels){
     const caliper=new T.Mesh(new T.BoxGeometry(.084,.159,.073),new T.MeshStandardMaterial({color:0xa41a12}))
     caliper.position.z=.153
     bearing.add(caliper)
+    root.visible=false
     return {root,bearing,tyre,copy,lamp,sparks,pos,puffs}
   }
+  const {root,bearing,tyre,copy,lamp,sparks,pos,puffs}=build()
   return a=>{
     if(a.wreck==null){
-      if(effects&&effects.root.visible){
-        effects.root.visible=false
+      if(root.visible){
+        root.visible=false
+        lamp.intensity=0
         for(const w of wheels)w.hub.visible=true
       }
       return
     }
-    const {root,bearing,tyre,copy,lamp,sparks,pos,puffs}=effects??=build()
     root.visible=true
     const dir=a.wreckSide,t=a.wreck
     for(const w of wheels)if(w.front)w.hub.visible=t<.24||Math.sign(w.hub.position.x)!==dir
