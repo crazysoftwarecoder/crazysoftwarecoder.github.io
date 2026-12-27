@@ -1,3 +1,4 @@
+import {pane,surround} from './windscreen.js'
 import * as T from './three.module.min.js'
 import {steeringWheel} from './wheel.js'
 import {cluster} from './cluster.js'
@@ -92,13 +93,13 @@ export function interior(body,mirrorMap){
     box(carbon,x-side*.046,.828,-.146,.038,.072,.865)
     box(strip,x-side*.065,.789,-.146,.003,.003,.87)
     box(satin,x-side*.064,.782,-.146,.006,.005,.87)
-    tube(hide,.042,[[side*.765,.832,-.87],[side*.746,1.073,-.643],[side*.692,1.382,-.318]])
-    tube(black,.009,[[side*.72,.887,-.849],[side*.704,1.069,-.636],[side*.655,1.355,-.321]])
     tube(hide,.025,[[side*.77,.895,-.54],[side*.74,.901,-.16],[side*.736,.943,.277]])
   }
-  tube(hide,.042,[[-.695,1.381,-.304],[-.47,1.395,-.33],[0,1.409,-.35],[.47,1.395,-.33],[.695,1.381,-.304]])
-  tube(black,.01,[[-.685,1.355,-.332],[0,1.375,-.368],[.685,1.355,-.332]])
 
+  tube(hide,.038,surround())
+  tube(black,.008,surround(.038))
+  const glazing=new T.MeshBasicMaterial({color:0x98bfce,opacity:.035,transparent:true,depthWrite:false,side:T.DoubleSide})
+  skin(glazing,32,16,(u,t)=>pane(u*2-1,t))
   const panel=cluster()
   function screen(m,w,h,offset){
     return skin(m,48,3,(u,v)=>{
@@ -127,7 +128,7 @@ export function interior(body,mirrorMap){
   housing.rotation.y=-.23
   root.add(housing)
   box(black,0,0,0,.252,.084,.033,housing)
-  box(hide,0,.061,-.018,.035,.063,.042,housing)
+  box(hide,0,.079,.008,.035,.091,.042,housing)
   const mirror=new T.MeshBasicMaterial({map:mirrorMap,color:0xb2c3d3})
   const glass=add(new T.PlaneGeometry(.238,.07),mirror,0,0,.017,housing)
   glass.scale.x=-1

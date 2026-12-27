@@ -1,38 +1,50 @@
 import {air} from './air.js'
 import * as T from './three.module.min.js'
 
-// Touch devices use a short radial shutter at the edges of the road.
+// Build exposure from actual ground speed, including lateral drift.
+function exposure(a){
+  const kmh=Math.hypot(a.v,a.side)*3.6
+  return T.MathUtils.clamp((kmh-60)/45,0,1.35)
+}
+// Touch devices use a radial shutter, weighted toward the passing scenery.
 // Leave the car, cockpit and central sightline in focus.
 function edgeBlur(renderer,scene,camera,direct,motion){
   const target=new T.WebGLRenderTarget(1,1,{colorSpace:T.SRGBColorSpace,samples:Math.min(2,renderer.capabilities.maxSamples)})
   const dims=new T.Vector2(),post=new T.Scene(),screen=new T.OrthographicCamera(-1,1,1,-1,0,1)
   const lens=new T.ShaderMaterial({
-    uniforms:{image:{value:target.texture},speed:{value:0},mode:{value:0}},
+    uniforms:{image:{value:target.texture},aspect:{value:1},speed:{value:0},mode:{value:0}},
     vertexShader:`varying vec2 p;void main(){p=uv;gl_Position=vec4(position.xy,0.,1.);}`,
     fragmentShader:`
       varying vec2 p;
-      uniform float speed,mode;
+      uniform float speed,mode,aspect;
       uniform sampler2D image;
       void main(){
         vec2 radial=p-vec2(.5,.54);
-        float fringe=smoothstep(.26,.5,abs(radial.x));
-        if(mode>.5)fringe*=smoothstep(mode>1.5?.5:.32,.61,p.y);
-        vec2 v=radial*fringe*speed*.0045;
+        float edge=smoothstep(.12,.52,length(radial*vec2(1.,.89)));
+        float road=1.-smoothstep(.60,.94,p.y);
+        float side=abs(radial.x);
+        float protect=(1.-smoothstep(.20,.28,side*clamp(aspect,.9,1.9)))*(1.-smoothstep(.48,.61,p.y));
+        if(mode>.5)protect=1.-smoothstep(mode>1.5?.53:.33,mode>1.5?.62:.45,p.y);
+        float weight=edge*road*(1.-protect);
+        vec2 v=radial*weight*speed*.048;
         vec3 c=texture2D(image,p).rgb;
-        if(fringe>.01)c=.4*c+.2*(texture2D(image,p-v).rgb+texture2D(image,p-2.*v).rgb+texture2D(image,p-3.*v).rgb);
+        if(weight>.015){
+          for(int i=1;i<8;i++)c+=texture2D(image,p-v*(float(i)/7.)).rgb;
+          c*=.125;
+        }
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }`,
     depthTest:false,depthWrite:false
   })
   post.add(new T.Mesh(new T.PlaneGeometry(2,2),lens))
-  let slow=0
   return (a,dt,hood,cost)=>{
-    if(slow>36||!dt||a.v<14||motion.matches)return direct()
-    slow=cost>30?slow+1:Math.max(0,slow-1)
+    const strength=exposure(a)
+    if(!dt||!strength||motion.matches)return direct()
     renderer.getDrawingBufferSize(dims)
     target.setSize(dims.x,dims.y)
-    lens.uniforms.speed.value=T.MathUtils.smoothstep(a.v,14,34)
+    lens.uniforms.speed.value=strength
+    lens.uniforms.aspect.value=camera.aspect
     lens.uniforms.mode.value=Number(hood)
     renderer.setRenderTarget(target)
     renderer.render(scene,camera)
@@ -96,12 +108,12 @@ export function optics(renderer,scene,camera,mobile,sun){
               *smoothstep(5.85,6.22,d)*(1.-smoothstep(11.5,12.6,d));
           shift*=1.-self;
           float reach=length(shift*pixels);
-          shift*=min(1.,13./max(reach,.001));
+          shift*=min(1.,min(36.,pixels.y*.037)/max(reach,.001));
           if(reach>.65){
             vec3 trail=c;
             float sum=1.;
-            for(int i=1;i<=5;i++){
-              vec2 q=p+shift*(float(i)*.2);
+            for(int i=1;i<=9;i++){
+              vec2 q=p+shift*(float(i)/9.);
               float at=metres(texture2D(depthMap,q).r);
               float weight=1.-smoothstep(d*.11,d*.35,abs(at-d));
               trail+=texture2D(worldColor,q).rgb*weight;
@@ -134,12 +146,13 @@ export function optics(renderer,scene,camera,mobile,sun){
     depthWrite:false,depthTest:false
   })
   post.add(new T.Mesh(new T.PlaneGeometry(2,2),lens))
+  const fallback=edgeBlur(renderer,scene,camera,direct,motion)
   let valid=false,lastMode=false,slow=0,reduced=false
   return (a,dt,hood,cost)=>{
-    if(reduced)return direct()
+    if(reduced)return fallback(a,dt,hood,cost)
     if(cost>31&&dt>.029)slow++
     else slow=Math.max(0,slow-1)
-    if(slow>45){reduced=true;target.dispose();atmosphere.dispose();valid=false;return direct()}
+    if(slow>45){reduced=true;target.dispose();atmosphere.dispose();valid=false;return fallback(a,dt,hood,cost)}
     renderer.getDrawingBufferSize(dims)
     if(target.width!==dims.x||target.height!==dims.y){
       target.setSize(dims.x,dims.y)
@@ -152,7 +165,7 @@ export function optics(renderer,scene,camera,mobile,sun){
     current.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
     reproj.copy(current).invert().premultiply(prev)
     const enabled=valid&&lastMode===hood&&dt>.001&&dt<.06&&a.time>.15
-    lens.uniforms.shutter.value=enabled&&!motion.matches?Math.min(.69,.0105/dt)*T.MathUtils.smoothstep(a.v,10,27):0
+    lens.uniforms.shutter.value=enabled&&!motion.matches?Math.min(2.1,.026/dt)*exposure(a):0
     lens.uniforms.cameraMode.value=Number(hood)
     prev.copy(current)
     valid=true

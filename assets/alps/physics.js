@@ -59,6 +59,8 @@ export function step(a,input,dt){
   // The outer part of the touch slider reserves grip for a hard turn.
   const hard=input.slider&&!input.hand?smooth((abs(steer)-.63)/.37)*(1-a.lock):0
   const grip=(1.09-.35*snow(a.s))*(1-.46*off)*(1+.28*hard)
+  const planted=input.hand||a.sliding?0:smooth((v-17)/9)*(1-a.lock)*(1-.8*off)
+  const corner=planted*smooth((abs(curvature(a.s+v*.12))-.005)/.012)
   const bend=curvature(a.s)
   const hill=grade(a.s)
   const lateralGravity=-9.81*bank(a.s)
@@ -66,7 +68,7 @@ export function step(a,input,dt){
   // A brief tap nudges the wheel. Holding progressively gives the driver
   // the rest of the rack, with less steering travel at motorway speeds.
   a.steerTime=steer?(steer*a.prevSteer>0?a.steerTime+dt:dt):0
-  const rack=.325+.675*smooth(a.steerTime/.46)
+  const rack=.325+.675*smooth(a.steerTime/(.46-.16*corner))
   // Keep countersteer available as the rear tires hook up. Latch only
   // during a handbrake slide, not during ordinary left/right corrections.
   if(!steer||input.hand||steer*a.catchDirection<0)a.catchDirection=0
@@ -74,7 +76,11 @@ export function step(a,input,dt){
   const catchGain=.78+.22*smooth(a.steerTime/.28)
   const inputGain=input.analog?1:input.hand ? .5+.5*smooth(a.steerTime/.39) :
     a.catchDirection ? catchGain : rack
-  const steerLimit=atan(wheelbase*(12.6+hard*6.2*smooth(v/16))/(v*v+64))+.009
+  const regular=atan(wheelbase*(12.6+hard*6.2*smooth(v/16))/(v*v+64))+.009
+  // A 33 m radius at 100 km/h needs ~24 m/s² of lateral acceleration.
+  // Widen the steering range on tight bends, preserving center precision.
+  const fastLimit=atan(wheelbase*min(.036,34/(v*v+1)))
+  const steerLimit=regular+corner*max(0,fastLimit-regular)
   // Speed-sensitive return damping. Reduce residual rotation on release,
   // without snapping the heading to the road or opposing a deliberate drift.
   const damping=clamp(a.yaw*.081,-steerLimit*.36,steerLimit*.36)
@@ -95,10 +101,13 @@ export function step(a,input,dt){
   // A deliberate handbrake turn trades rear grip for rotation. Only
   // assist braking in ordinary full-lock touch turns, never on approach.
   if(input.hand&&abs(steer)>.12&&v>20&&(abs(bend)>.003||abs(curvature(a.s+12))>.01))a.sliding=true
-  const limit=Math.sqrt((9-2.6*snow(a.s))/max(.001,abs(bend)))
+  const limit=max(31,Math.sqrt((9-2.6*snow(a.s))/max(.001,abs(bend))))
   const assist=a.sliding?0:hard*clamp((v-limit)/3,0,1)
   const gas=input.gas&&!input.brake&&!input.hand?clamp(Number(input.gas),0,1):0
-  a.gas=follow(a.gas,gas*max(0,1-assist*6),12)
+  // Ease engine torque at high lateral demand so holding the accelerator
+  // through a switchback doesn't spin up the tires and wash out the front.
+  const lift=corner*smooth((v-28)/3.5)*smooth(abs(a.wheel)/.025)
+  a.gas=follow(a.gas,gas*max(0,1-assist*6)*(1-.94*lift),12)
   a.brake=follow(a.brake,max(assist,clamp(Number(input.brake||0),0,1)),16)
   a.lock=follow(a.lock,input.hand?1:0,input.hand?28:12)
   a.shift=max(0,a.shift-dt)
@@ -135,7 +144,7 @@ export function step(a,input,dt){
   const drag=.14+.000255*v*v+(.22+.008*v)*(1-a.gas)+off*v*.28
   const acc=fxF*cos(a.wheel)+fxR-drag-9.81*hill-f*sin(a.wheel)
   const ay=f*cos(a.wheel)+fxF*sin(a.wheel)+r+rolling*lateralGravity
-  a.v=clamp(v+dt*(acc+a.side*a.yaw),0,69.4)
+  a.v=clamp(v+dt*(acc+a.side*a.yaw+corner*(f*sin(a.wheel)-a.side*a.yaw)),0,69.4)
   a.ax=follow(a.ax,a.v?acc:0,7)
   a.ay=follow(a.ay,v>0?ay:0,9)
   a.side+=dt*(ay-a.yaw*v)
@@ -162,6 +171,13 @@ export function step(a,input,dt){
     a.side=follow(a.side,1.46*a.yaw,k)
   }
   if(a.v<.02&&a.gas<.001&&(acc<=0||input.hand||input.brake)){a.v=0;a.yaw=0;a.side=0}
+  // High-speed arcade grip rotates the velocity vector with the front
+  // wheels. No heading correction or lane centering. Space bypasses it.
+  if(corner>0){
+    const rate=v*Math.tan(a.wheel)/wheelbase
+    a.yaw=follow(a.yaw,rate,corner*27)
+    a.side=follow(a.side,0,corner*38)
+  }
   if(a.sliding){
     // Arcade drift: integrate the direction of travel separately from
     // the chassis angle. The player supplies the direction and strength.

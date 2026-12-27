@@ -1,3 +1,4 @@
+import {pane,surround} from './windscreen.js'
 import {horizonGLSL} from './horizon.js'
 import * as T from './three.module.min.js'
 
@@ -333,21 +334,16 @@ export function buildM4(scene,map,sky=null){
     line(body,leather,.004,[[X(.26),1.019,.819],[X(.284),1.123,.81],[X(.39),1.154,.815],[X(.49),1.13,.814],[X(.523),1.013,.819]])
     line(body,chrome,.004,[[X(.776),.953,-.624],[X(.762),.979,.426],[X(.713),1.022,.802],[X(.58),1.026,.88],[0,1.026,.88]])
     line(body,trim,.021,[[X(.788),.937,-.72],[X(.777),.97,.42],[X(.721),1.012,.8],[X(.58),1.015,.877],[0,1.015,.877]])
-    line(cockpit,trim,.032,[[X(.787),.91,-.86],[X(.72),1.19,-.49],[X(.68),1.333,-.3]])
     line(body,trim,.029,[[X(.85),.91,-.63],[X(1),.951,-.69]])
     oval(body,paint,X(1.005),.995,-.69,.122,.074,.09)
     oval(body,trim,X(1.005),.995,-.638,.123,.071,.057)
     oval(body,chrome,X(1.005),.995,-.594,.102,.055,.015)
   }
-  const windshield=surface(Array.from({length:7},(_,i)=>{
-    const t=i/6
-    return Array.from({length:17},(_,j)=>{
-      const u=j/8-1
-      return [(.79-.11*t)*u,.89+.448*t+.017*(1-u*u),-.87+.57*t-(1-u*u)*.038]
-    })
-  }),glass)
+  const windshield=surface(Array.from({length:17},(_,i)=>
+    Array.from({length:33},(_,j)=>pane(j/16-1,i/16))),glass)
   cockpit.add(windshield)
-  line(cockpit,trim,.035,[[-.68,1.33,-.3],[0,1.36,-.32],[.68,1.33,-.3]])
+  line(cockpit,trim,.032,surround())
+  line(cockpit,rubber,.008,surround(.033))
   const outerCabin=group(body)
   body.userData.exterior=outerCabin
   box(outerCabin,trim,0,.95,.02,1.51,.08,1.69)
@@ -400,8 +396,8 @@ export function buildM4(scene,map,sky=null){
   mesh(outerCabin,new T.TorusGeometry(.176,.019,7,38),trim,-.4,1.006,-.239).rotation.x=-.24
   box(outerCabin,trim,0,.985,-.486,.351,.161,.051)
   line(outerCabin,chrome,.004,[[-.173,1.057,-.452],[0,1.058,-.452],[.173,1.057,-.452]])
-  box(cockpit,trim,0,1.244,-.364,.23,.082,.045)
-  line(cockpit,trim,.018,[[0,1.262,-.367],[0,1.35,-.339]])
+  box(cockpit,trim,0,1.302,-.408,.23,.082,.045)
+  line(cockpit,trim,.018,[[0,1.332,-.408],[0,1.414,-.38]])
   // Rear fascia and diffuser
   // UV seams follow the spoiler lip, plate recess, bumper and valance.
 
