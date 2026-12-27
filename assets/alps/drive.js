@@ -67,7 +67,7 @@ go.onclick=()=>{
   }
   if(state==='ready'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
     state='boarding'
-    a.boarding=0
+    a.boarding=-1
     $('#skipRide').hidden=false
   }else{
     state='drive'
@@ -202,7 +202,14 @@ function frame(now){
   const dt=Math.min(.12,Math.max(0,(now-last)/1000))
   last=now
   if(state==='boarding'){
+    const previous=a.boarding
     a.boarding=Math.min(1,a.boarding+dt/4.45)
+    for(const photo of [-.88,-.71]){
+      if(previous<photo&&a.boarding>=photo){
+        $('canvas').animate([{filter:'brightness(1.65)'},{filter:'brightness(1)'}],195)
+        audio?.shutter()
+      }
+    }
     render(a,dt,0)
     if(a.boarding===1)depart()
     requestAnimationFrame(frame)

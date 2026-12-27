@@ -4,7 +4,7 @@ export function createSound(context){
   const Audio=window.AudioContext||window.webkitAudioContext
   if(!Audio&&!context){
     const noop=()=>{}
-    return {update:noop,pause:noop,resume:noop,mute:noop,impact:noop}
+    return {update:noop,pause:noop,resume:noop,mute:noop,impact:noop,shutter:noop}
   }
   const ctx=context||new Audio({latencyHint:'interactive'})
   const sampleRate=ctx.sampleRate
@@ -101,15 +101,20 @@ export function createSound(context){
   delay.delayTime.value=.009
   exhaust.amp.connect(delay).connect(filter('lowpass',550,.4)).connect(gain(.28)).connect(bus)
 
-  let muted=false,paused=false,lastGear,lastGas=0,lastHit=-Infinity
+  let muted=false,paused=false,lastGear,lastGas=0,boost=0,lastLift=-Infinity,lastHit=-Infinity
   function volume(){set(out.gain,muted||paused?0:.51,.016)}
   function resume(){
     paused=false
     if(!ctx.startRendering&&(ctx.state==='suspended'||ctx.state==='interrupted'))ctx.resume().catch(()=>{})
     volume()
   }
-  function transient(freq,level,seconds,q=1.2){
-    const t=ctx.currentTime
+  function shutter(){
+    if(muted||paused)return
+    transient(2240,.52,.074,1.1)
+    transient(960,.69,.09,1.3,.057)
+  }
+  function transient(freq,level,seconds,q=1.2,offset=0){
+    const t=ctx.currentTime+offset
     const sample=ctx.createBufferSource(),amp=gain(0)
     sample.buffer=air
     amp.gain.setValueAtTime(0,t)
@@ -128,6 +133,49 @@ export function createSound(context){
     transient(2230,.17*level,.16,1.5)
   }
   const clamp=x=>Math.max(0,Math.min(1,x))
+  // Lift-off: a pulse of escaping air followed by slower, weaker surges.
+  // One reusable sample per exhaust note, with a fast pressure drop and
+  // a rough, longer tail from the twin pipes.
+  const pops=[97,114,134].map(hz=>{
+    const clip=buffer(.23),data=clip.getChannelData(0)
+    let phase=0,rumble=0
+    for(let i=0;i<data.length;i++){
+      const t=i/sampleRate
+      phase+=pi2*hz*(.79+1.52*Math.exp(-t*81))/sampleRate
+      rumble=.74*rumble+.26*noise()
+      const pulse=Math.sin(phase)+.48*Math.sin(phase*2.07)+.31*Math.sin(phase*3.41)
+      data[i]=Math.min(1,t*950)*Math.exp(-t*23)*Math.tanh(
+        .83*pulse+rumble*2.3+noise()*.8*Math.exp(-t*165))
+    }
+    return clip
+  })
+  const overrun=gain(1)
+  overrun.connect(bus)
+  function release(pressure,cabin){
+    const start=ctx.currentTime
+    const power=(.56+.44*pressure)*(cabin?.74:1)
+    const hiss=ctx.createBufferSource(),tone=filter('bandpass',1950,1.85),env=gain(0)
+    hiss.buffer=air
+    hiss.connect(tone).connect(env).connect(bus)
+    tone.frequency.setValueAtTime(1450+pressure*920,start)
+    tone.frequency.exponentialRampToValueAtTime(660,start+.43)
+    for(const [offset,strength] of [[0,1],[.058,.83],[.129,.63],[.213,.47],[.318,.28]]){
+      const t=start+offset
+      env.gain.linearRampToValueAtTime(.48*power*strength,t+.009)
+      env.gain.exponentialRampToValueAtTime(.001,t+.052+offset*.21)
+    }
+    hiss.start(start,.5+.4*noise())
+    hiss.stop(start+.46)
+    const count=pressure>.69?5:3
+    for(let i=0;i<count;i++){
+      const pop=ctx.createBufferSource()
+      pop.buffer=pops[(i+Math.floor(pressure*5))%3]
+      pop.playbackRate.value=.87+.23*pressure+.08*noise()
+      const level=[.54,.32,.4,.19,.13][i]*power
+      pop.connect(gain(level)).connect(overrun)
+      pop.start(start+[.064,.119,.216,.318,.471][i]+.011*noise())
+    }
+  }
   function update(a,dt,hood){
     if(paused)return
     const shift=!!a.shift
@@ -141,8 +189,14 @@ export function createSound(context){
         transient(144,1.32,.19)
         transient(730,.32,.13)
       }
-      if(lastGas>.64&&a.gas<=.64&&rev>.45)transient(1630,.15*rev,.49,.8)
+      if(lastGas>.52&&a.gas<=.52&&boost>.25&&a.v>7&&rev>.37&&ctx.currentTime-lastLift>.55){
+        release(boost,hood===2)
+        lastLift=ctx.currentTime
+        boost=0
+      }
     }
+    boost+=(a.gas*clamp((rev-.2)*1.75)-boost)*(1-Math.exp(-dt*6))
+    set(overrun.gain,1-clamp((a.gas-.52)*2),.018)
     lastGear=a.gear
     lastGas=a.gas
     set(exhaust.source.playbackRate,rate,tau)
@@ -163,5 +217,5 @@ export function createSound(context){
     set(shoulder.source.playbackRate,.75+speed*.65)
   }
   resume()
-  return {update,impact,resume,pause(){paused=true;volume()},mute(value){muted=value;volume()}}
+  return {update,impact,shutter,resume,pause(){paused=true;lastGas=boost=0;volume()},mute(value){muted=value;volume()}}
 }

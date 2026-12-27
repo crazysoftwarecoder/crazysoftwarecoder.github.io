@@ -1,10 +1,9 @@
 import {boarding} from './boarding.js'
-import {passenger} from './passenger.js'
 import {pane,surround} from './windscreen.js'
 import {horizonGLSL} from './horizon.js'
 import * as T from './three.module.min.js'
 
-export function buildM4(scene,map,sky=null){
+export function buildM4(scene,map,sky,people){
   function group(parent,x=0,y=0,z=0){
     const g=new T.Group()
     parent.add(g)
@@ -117,10 +116,11 @@ export function buildM4(scene,map,sky=null){
     const x=u*side[0],t=(z+2.39)/1.52
     const crown=.026+.041*Math.sin(t*2.38)
     const edge=Math.abs(u)
-    const ridge=.58+.12*t
+    const ridge=.53+.11*t
     const shoulder=Math.exp(-(((edge-ridge)/.067)**2))
     const channel=Math.exp(-(((edge-ridge+.131)/.091)**2))
-    const press=.012*shoulder-.007*channel+.014*Math.exp(-((u**2)/.14))
+    const spine=.014*Math.exp(-(((edge-.145-.069*t)/.049)**2))
+    const press=spine+.011*shoulder-.006*channel+.014*Math.exp(-((u**2)/.14))
     return [x,side[1]+(1-u*u)*crown+press*Math.sin(t*2.8),z]
   }
   const hoodRows=Array.from({length:32},(_,k)=>{
@@ -157,19 +157,77 @@ export function buildM4(scene,map,sky=null){
       return p
     }
     line(body,black,.0028,Array.from({length:15},(_,i)=>inset(.957-i*.002,-2.285+i*.102)))
-    const vent=[[.046,.464],[.06,.496],[.315,.56],[.345,.54],[.333,.427],[.302,.408],[.065,.427],[.046,.464]]
-    const rim=vent.map(([t,u])=>inset(u,-2.24+t,.005))
-    line(body,intake,.004,rim)
-    surface(Array.from({length:14},(_,i)=>{
-      const t=i/13
-      const z=-2.184+.266*t
-      return [inset(.432-.015*t,z,.004),inset(.487+.061*t,z,.004)]
-    }),black)
-    for(let j=0;j<6;j++){
-      const t=j/6,z=-2.17+t*.258
-      line(body,intake,.005,[inset(.433-.015*t,z,.007),inset(.487+.061*t,z,.008)])
-    }
   }
+  // G83 front fascia. Cross sections follow the grille shoulders, the
+  // projecting bumper ridge and the recessed lower air guides.
+  const daylight=new T.MeshBasicMaterial({color:0xc4e6ff})
+  const noseRows=[[.145,.91,-2.34],[.16,.916,-2.418],[.177,.904,-2.444],
+    [.224,.88,-2.437],[.37,.87,-2.426],[.48,.919,-2.434],[.516,.926,-2.453],
+    [.538,.925,-2.448],[.583,.913,-2.427],[.648,.897,-2.41],[.702,.848,-2.385],[.735,.789,-2.31]]
+  surface(noseRows.map(([y,w,z])=>Array.from({length:81},(_,i)=>{
+    const u=i/40-1,a=Math.abs(u)
+    return [w*u,y+(y>.53?.026*a*a:0),z+.135*a**4+.036*a*a]
+  })),lacquer)
+  const blackGlass=mat(0x0d131a,.46,.22),rib=mat(0x28292b,.55,.38)
+  for(const sign of [-1,1]){
+    const face=(x,y,d=0)=>[sign*x,y,-2.462+.135*x**4+.036*x*x-d]
+    const kidney=[[.031,.456],[.033,.574],[.05,.632],[.092,.668],[.166,.672],[.246,.671],[.276,.668],[.326,.645],[.38,.516],[.367,.376],[.278,.216],[.244,.193],[.176,.192],[.094,.191],[.056,.214],[.036,.267],[.031,.456]]
+    const duct=[[.286,.18],[.393,.357],[.645,.37],[.716,.247],[.699,.22],[.58,.18],[.286,.18]]
+    const lens=[[.44,.614],[.472,.637],[.701,.688],[.84,.72],[.877,.696],[.856,.606],[.796,.585],[.545,.561],[.477,.577],[.44,.614]]
+    for(const [edge,x,y,m] of [[kidney,.18,.44,black],[duct,.534,.269,black],[lens,.665,.626,blackGlass]]){
+      surface(edge.map(([u,v])=>[face(u,v,.008),face(x,y,.008)]),m)
+      if(edge!==lens){
+        const bevel=edge.map(([u,v])=>[face(u,v,.019),face(x+(u-x)*1.075,y+(v-y)*1.063,.002)])
+        surface(bevel,paint)
+      }
+      line(body,trim,.009,edge.map(([x,y])=>face(x,y,.016)))
+    }
+    for(const [j,w] of [.242,.28,.31,.342,.353,.357,.336,.302].entries()){
+      const y=.226+.056*j
+      const start=j===0||j===7?.082:.048
+      line(body,rib,.008,[face(start,y,.024),face(.164,y,.024),face(w,y,.024)])
+      line(body,intake,.004,[face(start,y+.012,.024),face(.15,y+.012,.024),face(w,y+.012,.024)])
+    }
+    const blade=[[.593,.468],[.706,.435],[.829,.38],[.738,.244]]
+    surface(blade.map(([x,y],i)=>[face(x,y,.023),face(.723+.035*i,.42-.058*i,.009)]),paint)
+    line(body,paint,.015,[[.28,.171],[.391,.347],[.419,.41]].map(([x,y])=>face(x,y,.019)))
+    line(body,paint,.016,[[.606,.45],[.686,.317],[.72,.24],[.593,.168],[.24,.161],[0,.161]].map(([x,y])=>face(x,y,.018)))
+    line(body,trim,.011,[face(.459,.19,.02),face(.507,.271,.02),face(.556,.363,.018)])
+    surface([[[sign*.896,.164,-2.313],[sign*.9,.455,-2.307]],[[sign*.855,.174,-2.344],[sign*.891,.427,-2.31]]],trim)
+    for(const x of [.614,.774]){
+      const y=.614+(x-.614)*.168
+      oval(body,rib,...face(x,y,.025),.066,.04,.019)
+      oval(body,blackGlass,...face(x,y+.006,.033),.048,.034,.019)
+      line(body,daylight,.005,[[x-.068,y+.009],[x-.044,y-.029],[x+.039,y-.022],[x+.059,y+.022]].map(([u,v])=>face(u,v,.056)))
+      line(body,chrome,.004,[face(x-.058,y+.019,.055),face(x+.06,y+.032,.055)])
+    }
+    const lensCover=surface([[[sign*.44,.605,-2.501],[sign*.494,.631,-2.49]],[[sign*.69,.582,-2.469],[sign*.691,.689,-2.463]],[[sign*.848,.615,-2.409],[sign*.843,.706,-2.406]]],glass)
+    lensCover.material=glass.clone()
+    lensCover.material.opacity=.43
+    if(sign===-1){
+      for(const [i,tint] of [0xe11e2e,0x193f82,0x339ceb].entries()){
+        box(body,mat(tint),...face(.252+i*.014,.615,.045),.012,.017,.003).rotation.z=-.34
+      }
+      box(body,chrome,...face(.217,.615,.045),.047,.015,.004)
+      box(body,trim,...face(.163,.274,.042),.151,.088,.02)
+    }
+    line(body,trim,.021,[face(0,.138),face(.45,.137),face(.767,.152),[sign*.913,.16,-2.289]])
+  }
+  oval(body,chrome,0,.692,-2.442,.042,.024,.023)
+  oval(body,mat(0x1053a5),0,.694,-2.451,.033,.019,.02)
+  for(const sign of [-1,1])oval(body,daylight,.012*sign,.694+sign*.008,-2.471,.011,.007,.003)
+  const plate=document.createElement('canvas')
+  plate.width=512;plate.height=112
+  const ink=plate.getContext('2d')
+  ink.fillStyle='#e0e2db';ink.fillRect(0,0,512,112)
+  ink.fillStyle='#104995';ink.fillRect(0,0,51,112)
+  ink.fillStyle='white';ink.font='bold 32px Arial';ink.fillText('D',14,97)
+  ink.fillStyle='#161817';ink.font='bold 90px Arial';ink.fillText('M  CR 408',65,89)
+  box(body,trim,0,.413,-2.508,.552,.123,.02)
+  const registration=new T.CanvasTexture(plate)
+  registration.colorSpace=T.SRGBColorSpace
+  const plateFace=mesh(body,new T.PlaneGeometry(.538,.111),new T.MeshBasicMaterial({map:registration}),0,.413,-2.52)
+  plateFace.rotation.y=Math.PI
   // Project contact occlusion in the wheel coordinate system.
   const shadow=document.createElement('canvas')
   shadow.width=384
@@ -242,10 +300,10 @@ export function buildM4(scene,map,sky=null){
     }
     line(door,black,.0038,seam([[.603,.902],[.62,.839],[.635,.79],[.64,.74],[.632,.701],[.615,.53],[.572,.40],[.51,.27],[.396,.207],[0,.205],[-.63,.205],[-.837,.235],[-.873,.48],[-.85,.69],[-.824,.837]]))
     line(body,trim,.007,seam([[-.903,.32],[-.89,.426],[-.881,.531],[-.867,.67]]))
-    const headlight=[[-2.355,.422,.647],[-2.28,.497,.67],[-2.21,.552,.694],[-2.121,.63,.728],[-2.013,.748,.749]]
-    const glassBand=headlight.map(([z,low,high])=>seam([[z,low],[z,(low+high)*.5],[z,high]]).map(([x,y,z])=>[x+side*.012,y,z]))
-    surface(glassBand,trim)
-    line(body,chrome,.009,glassBand.map(row=>[row[1][0]+side*.003,row[1][1],row[1][2]]))
+    const wrap=[[.839,.599,-2.401],[.874,.6,-2.338],[.905,.614,-2.243],[.912,.677,-2.127]]
+    surface(wrap.map(([x,y,z],i)=>[[X(x),y,z],[X(x+.004),.704+i*.006,z]]),blackGlass)
+    surface(wrap.map(([x,y,z])=>[[X(x),y,z],[X(x-.061),y-.096,z+.048]]),paint)
+    line(body,chrome,.004,wrap.map(([x,y,z])=>[X(x+.004),y+.008,z]))
     line(body,trim,.013,seam([[-2.339,.222],[-2.23,.209],[-2.09,.193],[-1.934,.177]]))
     line(body,trim,.017,[[X(.94),.178,-.998],[X(.90),.16,0],[X(.958),.18,1.025]])
     for(const axle of [-1.43,1.43]){
@@ -367,54 +425,8 @@ export function buildM4(scene,map,sky=null){
   line(cockpit,rubber,.008,surround(.033))
   const outerCabin=group(body)
   body.userData.exterior=outerCabin
-  box(outerCabin,trim,0,.95,.02,1.51,.08,1.69)
-  const hair=mat(0x271d18,0,.87),skinTone=mat(0xa55f3c,0,.72)
-  const driver=group(body,-.4,1.116,.174)
-  // Cross-sections from chin to crown. The forehead faces -Z.
-  const headRows=[
-    [0,.041,.048,-.05],[.026,.065,.082,-.027],[.068,.084,.103,-.006],
-    [.106,.09,.111,.001],[.142,.09,.11,.003],[.185,.08,.093,.008],
-    [.211,.061,.083,.012],[.23,.034,.044,.014],[.237,.001,.001,.014]]
-  const head=surface(headRows.map(([y,w,d,z])=>Array.from({length:21},(_,j)=>{
-    const t=j*Math.PI/10
-    return [w*cos(t),y,z+d*sin(t)]
-  })),skinTone)
-  driver.add(head)
-  oval(driver,skinTone,0,.006,.016,.055,.085,.06)
-  oval(driver,skinTone,0,.084,-.107,.016,.024,.021)
-  line(driver,hair,.003,[[-.024,.05,-.108],[0,.048,-.111],[.024,.05,-.108]])
-  // Taper short curls around the nape and temples, leaving the ears clear.
-  const curls=surface(Array.from({length:13},(_,i)=>Array.from({length:41},(_,j)=>{
-    const t=j*Math.PI/20
-    const rim=.085-.825*sin(t)
-    const phi=rim+(Math.PI/2-rim)*i/12
-    const tuft=.0035*sin(13*t+i*3)+.0025*cos(17*t-i*1.4)
-    const radial=cos(phi)
-    return [(.102+tuft)*radial*cos(t),.126+(.126+tuft)*sin(phi),.011+(.122+tuft)*radial*sin(t)]
-  })),hair)
-  driver.add(curls)
-  for(const sign of [-1,1]){
-    oval(driver,skinTone,.091*sign,.091,.017,.014,.028,.018)
-    line(driver,skinTone,.004,[[.1*sign,.072,.02],[.102*sign,.108,.027],[.099*sign,.115,.008]])
-    oval(driver,trim,.043*sign,.111,-.1,.046,.024,.015).rotation.y=-sign*.39
-    line(driver,trim,.004,[[0,.118,-.117],[.074*sign,.117,-.092],[.094*sign,.12,.011]])
-  }
-  const torso=[[.885,.17,.12],[.976,.207,.12],[1.062,.222,.139],[1.096,.201,.121],[1.118,.154,.096],[1.143,.079,.067]]
-  const jacket=surface(torso.map(([y,w,d])=>Array.from({length:23},(_,i)=>{
-    const t=i*Math.PI/11
-    return [-.4+w*cos(t),y,.184+d*sin(t)]
-  })),rubber)
-  outerCabin.add(jacket)
-  mesh(outerCabin,new T.TorusGeometry(.081,.02,6,20),rubber,-.4,1.136,.179).rotation.x=Math.PI/2
-  for(const side of [-1,1]){
-    oval(outerCabin,rubber,-.4+side*.173,1.044,.145,.065,.068,.087)
-    line(outerCabin,rubber,.052,[[-.4+side*.17,1.051,.158],[-.4+side*.216,.982,.021],[-.4+side*.198,1.017,-.115],[-.4+side*.19,1.043,-.158]])
-    line(outerCabin,trim,.003,[[-.4+side*.085,1.122,.14],[-.4+side*.17,1.111,.145],[-.4+side*.209,1.082,.084],[-.4+side*.236,1.017,-.078]])
-    mesh(outerCabin,new T.TorusGeometry(.049,.006,5,13),trim,-.4+side*.192,1.039,-.15).rotation.x=.33
-    line(outerCabin,trim,.038,[[-.4+side*.19,1.043,-.158],[-.4+side*.179,1.051,-.227]])
-    oval(outerCabin,trim,-.4+side*.176,1.045,-.235,.039,.05,.047)
-  }
   mesh(outerCabin,new T.TorusGeometry(.176,.019,7,38),trim,-.4,1.006,-.239).rotation.x=-.24
+  box(outerCabin,trim,0,.893,-.451,1.492,.153,.467)
   box(outerCabin,trim,0,.985,-.486,.351,.161,.051)
   line(outerCabin,chrome,.004,[[-.173,1.057,-.452],[0,1.058,-.452],[.173,1.057,-.452]])
   box(cockpit,trim,0,1.302,-.408,.23,.082,.045)
@@ -422,6 +434,7 @@ export function buildM4(scene,map,sky=null){
   // Rear fascia and diffuser
   // UV seams follow the spoiler lip, plate recess, bumper and valance.
 
+  box(body,black,0,.783,1.093,1.485,.389,.082)
   map.colorSpace=T.SRGBColorSpace
   map.anisotropy=4
   map.needsUpdate=true
@@ -540,26 +553,23 @@ export function buildM4(scene,map,sky=null){
       mesh(parent,geo,material,0,0,0)
     }
   }
-  body.remove(cockpit,driver,brake,outerCabin)
-  for(const node of [body,cockpit,driver,brake,outerCabin,...wheels.map(w=>w.wheel)])batch(node)
-  body.add(cockpit,driver,brake,outerCabin)
-  const {ride,mount,head:rider}=passenger(body)
+  body.remove(cockpit,brake,outerCabin)
+  for(const node of [body,cockpit,brake,outerCabin,...wheels.map(w=>w.wheel)])batch(node)
+  body.add(cockpit,brake,outerCabin)
   const occupants=doors.map((door,i)=>{
     const side=i?1:-1
     batch(door)
     const hinge=group(body,side*.85,0,-.84)
     door.position.copy(hinge.position).negate()
     hinge.add(door)
-    const pose=boarding(body,side,i?rider:driver)
-    return progress=>{
-      const t=T.MathUtils.clamp((progress-i*.044)/.956,0,1)
-      hinge.rotation.y=side*pose(t)
-      if(i)mount.visible=t===1
-      else outerCabin.visible=t===1
+    const pose=boarding(body,side,people[i])
+    return (progress,a,hood)=>{
+      const t=progress<0?progress:T.MathUtils.clamp((progress-i*.044)/.956,0,1)
+      hinge.rotation.y=side*pose(t,a,hood)
     }
   })
   frame.traverse(o=>{
-    if(o.isMesh&&o.material.depthWrite&&o!==plane&&o!==windshield){o.castShadow=true;o.receiveShadow=true}
+    if(o.isMesh&&(o.isSkinnedMesh||o.material.depthWrite)&&o!==plane&&o!==windshield){o.castShadow=true;o.receiveShadow=true}
   })
   plane.position.y=.004
   const roadNormal=new T.Vector3(0,1,0)
@@ -572,7 +582,7 @@ export function buildM4(scene,map,sky=null){
     frame.rotation.set(grade,-h,bank,'YXZ')
     frame.quaternion.multiply(yaw.setFromAxisAngle(roadNormal,-a.angle))
     cockpit.visible=!hood
-    driver.visible=outerCabin.visible=hood!==2
+    outerCabin.visible=hood!==2
     const dt=Math.min(.1,Math.max(0,a.time-prevTime))
     if(a.time<prevTime)Object.assign(spring,{pitch:0,roll:0,vPitch:0,vRoll:0})
     prevTime=a.time
@@ -588,11 +598,7 @@ export function buildM4(scene,map,sky=null){
     body.position.x=.4*sin(spring.roll)
     body.position.z=-.4*sin(spring.pitch)
     body.position.y=Math.min(.012,Math.max(0,1.41*Math.abs(spring.pitch)+.8*Math.abs(spring.roll)-.042))
-    ride(a)
-    driver.rotation.y=-.18*a.wheel-.075*a.yaw
-    driver.rotation.z=-spring.roll*.64
-    for(const animate of occupants)animate(a.boarding??1)
-    outerCabin.visible&&=hood!==2
+    for(const animate of occupants)animate(a.boarding??1,a,hood)
     brake.visible=a.brake>.12||a.lock>.2
     light.color.set(brake.visible?0xff4e3d:0xff1224)
     for(const {hub,wheel,front} of wheels){

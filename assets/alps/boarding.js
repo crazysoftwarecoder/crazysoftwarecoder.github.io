@@ -8,18 +8,18 @@ function ease(t,a,b){
 }
 // Position curves are in the passenger-side half of the car. Mirror the
 // skeleton and its joint goals, leaving both faces in their own handedness.
-export function boarding(body,side,head){
+export function boarding(body,side,{mesh,rest,joint}){
   const female=side>0
-  const original=head.parent,position=head.position.clone(),rotation=head.quaternion.clone()
-  const seated=body.worldToLocal(head.getWorldPosition(new T.Vector3()))
+  const seated=new T.Vector3(.39*side,1.077,.158)
   const rig=new T.Group()
   body.add(rig)
+  rig.add(mesh)
+  const head=joint[5],pelvis=joint[0],trunk=joint[3]
+  const rotation=new T.Quaternion()
   const xyz=(x,y,z)=>new T.Vector3(x*side,y,z)
-  const cloth=(color,roughness=.84)=>new T.MeshStandardMaterial({color,roughness,side:T.DoubleSide})
-  const coat=cloth(female?0xe4d4bb:0x16181c),trim=cloth(female?0xbba48d:0x282d34)
-  const jeans=cloth(female?0x18202e:0x273140),shoes=cloth(0x201d1d,.43)
-  const hand=cloth(female?0xe3a077:0x22242a,.63)
-  const sole=cloth(female?0x443122:0xc1bdb7)
+  const nickel=new T.MeshStandardMaterial({color:0x999fa3,metalness:.7})
+  const shoes=new T.MeshStandardMaterial({color:0x0e1014})
+  const cloth=color=>new T.MeshStandardMaterial({color})
   function add(parent,geometry,material){
     const mesh=new T.Mesh(geometry,material)
     mesh.castShadow=mesh.receiveShadow=true
@@ -32,34 +32,6 @@ export function boarding(body,side,head){
     o.position.set(x,y,z)
     o.scale.set(w,h,d)
     return o
-  }
-  function loft(parent,mat,rows){
-    const pos=[],idx=[]
-    rows.forEach(([y,w,d=w,z=0],i)=>{
-      for(let j=0;j<16;j++){
-        const theta=j*PI/8
-        const a=pos.length/3,b=j===15?a-15:a+1
-        pos.push(w*cos(theta),y,d*sin(theta)+z)
-        if(i)idx.push(a-16,a,b,b,b-16,a-16)
-      }
-    })
-    const geo=new T.BufferGeometry()
-    geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
-    geo.setIndex(idx)
-    geo.computeVertexNormals()
-    return add(parent,geo,mat)
-  }
-  const trunk=loft(rig,coat,[
-    [-.078,.147,.101],[-.069,.18,.134],[.015,.17,.132],
-    [.108,.15,.1],[.174,.143,.106],[.25,.153,.111],
-    [.389,.194,.128],[.482,.208,.119],[.515,.176,.1],[.552,.077,.064]
-  ])
-  oval(trunk,trim,0,.547,0,.096,.036,.081)
-  oval(trunk,cloth(female?0xe3a077:0xa55f3c),0,.55,0,.055,.065,.056)
-  oval(trunk,jeans,0,-.034,.006,.16,.11,.117)
-  oval(trunk,trim,0,.012,0,.174,.021,.135)
-  for(const sign of [-1,1]){
-    oval(trunk,trim,sign*.07,.445,-.105,.031,.115,.013).rotation.z=-.34*sign
   }
   function curve(keys){
     // Time-weighted cubic Hermite interpolation avoids a full stop at
@@ -103,20 +75,26 @@ export function boarding(body,side,head){
       [.605,1.08,.088,.166],[.672,1.023,.351,.022],[.73,.904,.453,-.113],
       [.791,.694,.412,-.255],[.852,.531,.303,-.394],[1,.509,.304,-.448]])
   ]
-  function bone(mesh,from,to){
-    const axis=to.clone().sub(from)
-    mesh.position.copy(from)
-    mesh.scale.y=axis.length()
-    mesh.quaternion.setFromUnitVectors(up,axis.normalize())
+  // Solve each arm and leg in car coordinates, then rotate from its
+  // own bind direction. The elbow and knee poles rotate with the actor.
+  function aim(i,start,end,facing){
+    const axis=rest[i+1].clone().sub(rest[i]).applyQuaternion(facing)
+    const target=end.clone().sub(start)
+    joint[i].position.copy(start)
+    joint[i].quaternion.setFromUnitVectors(axis.normalize(),target.normalize()).multiply(facing)
   }
-  function chain(upper,lower,root,tip,pole,length){
-    const axis=tip.clone().sub(root),span=axis.length()
+  function chain(i,start,end,pole,facing){
+    const axis=end.clone().sub(start),span=Math.max(.001,axis.length())
     axis.normalize()
     pole.addScaledVector(axis,-axis.dot(pole)).normalize()
-    const bend=Math.sqrt(Math.max(.0008,length*length-span*span*.25))
-    const joint=root.clone().lerp(tip,.5).addScaledVector(pole,bend)
-    bone(upper,root,joint)
-    bone(lower,joint,tip)
+    const a=rest[i].distanceTo(rest[i+1]),b=rest[i+1].distanceTo(rest[i+2])
+    const along=(a*a-b*b+span*span)/(2*span)
+    const bend=Math.sqrt(Math.max(.0005,a*a-along*along))
+    const middle=start.clone().addScaledVector(axis,along).addScaledVector(pole,bend)
+    aim(i,start,middle,facing)
+    aim(i+1,middle,end,facing)
+    joint[i+2].position.copy(end)
+    joint[i+2].quaternion.copy(joint[i+1].quaternion)
   }
   // Small contact patches stay under the soles as each foot lifts off the asphalt.
   const patch=document.createElement('canvas')
@@ -128,70 +106,126 @@ export function boarding(body,side,head){
   ctx.fillRect(0,0,64,64)
   const map=new T.CanvasTexture(patch)
   const limbs=[-1,1].map((sign,i)=>{
-    const thigh=loft(rig,jeans,[[-.12,.063],[.025,.098],[.35,.091],[.86,.071],[1,.067],[1.14,.018]])
-    const calf=loft(rig,jeans,[[-.11,.031],[0,.067],[.3,.068],[.68,.049],[.85,.048],[.93,.053],[1.08,.047]])
-    const upper=loft(rig,coat,[[-.188,.003],[-.117,.062],[.06,.08],[.28,.077],[.89,.058],[1,.056],[1.13,.023]])
-    const lower=loft(rig,coat,[[-.136,.032],[0,.056],[.18,.06],[.43,.057],[.831,.039],[.92,.044],[1,.038]])
-    const palm=oval(rig,hand,0,0,0,.043,.048,.073)
-    const shoe=new T.Group()
-    rig.add(shoe)
-    oval(shoe,shoes,0,-.018,-.065,.057,.054,.138)
-    oval(shoe,shoes,0,.007,.009,.056,.077,.064)
-    oval(shoe,sole,0,-.06,-.065,.059,.022,.143)
     const contact=add(rig,new T.PlaneGeometry(.44,.68),new T.MeshBasicMaterial({map,transparent:true,depthWrite:false}))
     contact.rotation.x=-PI/2
-    return {contact,thigh,calf,upper,lower,palm,shoe,sign,index:i}
+    const arm=sign*side<0?6:12
+    return {contact,arm,shoe:joint[arm+5],sign,index:i}
   })
-  let active=false
-  return function update(t){
-    if(t>=1){
-      if(active){
-        original.add(head)
-        head.position.copy(position)
+  // The first half of the shot uses negative time, meeting the original
+  // boarding pose at zero. Both feet use fixed world-space plant points.
+  const approach=curve([[0,.227,.909,-2.94],[.2,1.06,.91,-2.74],[.35,1.37,.91,-2.28],
+    [.72,1.41,.91,-.53],[.935,1.37,.91,.4],[1,1.2,.91,.54]])
+  const phone=new T.Group()
+  if(female){
+    rig.add(phone)
+    add(phone,new T.BoxGeometry(.087,.17,.016),nickel)
+    add(phone,new T.BoxGeometry(.081,.164,.018),cloth(0x263748))
+    for(const [x,y] of [[-.022,.057],[.005,.04],[-.022,.024]])oval(phone,shoes,x,y,-.012,.012,.012,.005)
+  }
+  function approachYaw(u){
+    return .19-1.63*ease(u,0,.14)-1.7*ease(u,.15,.38)-1.823*ease(u,.8,1)
+  }
+  function plant(step,sign){
+    const u=Math.max(0,Math.min(1,(step<=1?0:(step-.5)/9)))
+    if(u===1)return feet[sign===1?1:0](0)
+    const yaw=approachYaw(u)
+    return approach(u).add(xyz(.107*sign*cos(yaw),0,-sign*.107*sin(yaw))).setY(.088)
+  }
+  let settled=false
+  return function update(progress,a,hood){
+    rig.visible=female||hood!==2
+    if(progress>=1){
+      rotation.setFromEuler(new T.Euler(.01*sin(a.time),female?-.09+.16*sin(a.time*.55):-.18*a.wheel-.075*a.yaw,-a.roll*.58))
+      if(settled){
         head.quaternion.copy(rotation)
+        return 0
       }
-      rig.visible=active=false
-      return 0
     }
-    if(!active)rig.add(head)
-    rig.visible=active=true
+    settled=progress>=1
+    const t=Math.max(0,progress),q=1+Math.min(0,progress)
+    const walk=T.MathUtils.clamp((q-.354)/.646,0,1),step=walk*9,phase=step*PI
+    const pose=1-ease(q,.32,.44),join=1-ease(walk,.88,1)
+    const change=ease(q,.164,.245)
+    phone.visible=q<.437
     const hip=hips(t),top=neck(t)
-    if(female){hip.y-=.053*(1-ease(t,.44,.68));top.y-=.096*(1-ease(t,.44,.68))}
-    const yaw=1.32*(1-ease(t,.09,.24))+.76*(ease(t,.29,.42)-ease(t,.45,.64))-.41*(ease(t,.61,.74)-ease(t,.76,.955))
+    if(join){
+      const center=approach(walk)
+      center.y+=.012-.024*cos(phase)**2+.024*pose
+      hip.lerp(center,join)
+      top.lerp(center.clone().add(xyz(-.06*pose, .584+.014*sin(phase),-.027+.05*walk)),join)
+    }
+    if(female){hip.y-=.004*(1-ease(t,.44,.68));top.y-=.022*(1-ease(t,.44,.68))}
+    const yaw=join?approachYaw(walk)+PI*2:1.32*(1-ease(t,.09,.24))+.76*(ease(t,.29,.42)-ease(t,.45,.64))-.41*(ease(t,.61,.74)-ease(t,.76,.955))
     const facing=new T.Quaternion().setFromAxisAngle(up,yaw*side)
     const spine=top.clone().sub(hip)
-    trunk.position.copy(hip)
-    trunk.scale.set(female?.89:1,spine.length()/.57,1)
     trunk.quaternion.setFromUnitVectors(up,spine.normalize()).multiply(facing)
-    head.position.copy(top)
+    pelvis.position.copy(hip)
+    pelvis.quaternion.copy(facing)
+    pelvis.rotateZ(female?side*(.09*sin(phase)+.073*pose):0)
+    if(female)trunk.rotateZ(-.046*sin(phase))
+    for(let i=1;i<=4;i++){
+      const u=(rest[i].y-rest[0].y)/(rest[4].y-rest[0].y)
+      joint[i].position.lerpVectors(hip,top,u)
+      if(i!==3)joint[i].quaternion.copy(pelvis.quaternion).slerp(trunk.quaternion,Math.min(1,u*1.8))
+    }
+    head.position.copy(top).add(rest[5].clone().sub(rest[4]).applyQuaternion(trunk.quaternion))
     head.rotation.set(-.18-.19*sin(t*PI),side*(yaw-.28*ease(t,.55,.751)),0,'YXZ')
+    head.rotation.y+=side*(female?.14:-.13)*sin(8*t+.7)*(1-ease(t,.35,.55))
+    head.rotation.z+=side*.076*sin(9*t)
+    if(join){
+      head.rotation.x=pose*(.05+.1*change)-.095*(1-pose)
+      head.rotation.y=side*yaw-(female?.58:.7)*pose
+      head.rotation.z=side*(.076+.105*change)*pose
+    }
     head.quaternion.slerp(rotation,ease(t,.79,1))
     const door=1.02*(ease(t,.08,.34)-ease(t,.74,.98))
     const outerHandle=xyz(.85+.04*cos(door)+1.33*sin(door),.76,-.84+1.33*cos(door)-.04*sin(door))
     const pull=xyz(.85-.139*cos(door)+.74*sin(door),.81,-.84+.74*cos(door)+.139*sin(door))
-    for(const {contact,thigh,calf,upper,lower,palm,shoe,sign,index} of limbs){
+    for(const {contact,arm,shoe,sign,index} of limbs){
       const foot=feet[index](t)
+      if(join){
+        const offset=index?1:0,cycle=Math.floor((step+offset)/2)*2-offset
+        const f=ease(step-cycle,0,1)
+        const planted=plant(cycle,sign).lerp(plant(cycle+2,sign),f)
+        planted.y+=.124*sin(f*PI)
+        foot.lerp(planted,join)
+      }
       const root=hip.clone().add(xyz(sign*.091,0,0).applyQuaternion(facing))
       const knee=xyz(sign*.18,0,-1).applyQuaternion(facing)
       knee.y=ease(t,.426,.614)*.7
-      chain(thigh,calf,root,foot,knee,female?.397:.422)
-      shoe.position.copy(foot)
-      shoe.rotation.y=side*(yaw*(1-ease(t,.383,.577))-.06*sign)
+      foot.y+=.012
+      chain(arm+3,root,foot,knee,facing)
+      shoe.rotation.set(0,side*(yaw*(1-ease(t,.383,.577))-.06*sign),0)
       contact.position.set(foot.x-.065*sin(shoe.rotation.y),.005,foot.z-.065*cos(shoe.rotation.y))
       contact.rotation.z=shoe.rotation.y
       contact.material.opacity=1-ease(foot.y,.088,.28)
-      const shoulder=top.clone().add(xyz(sign*(female?.166:.192),-.088,0).applyQuaternion(trunk.quaternion))
+      const shoulder=top.clone().add(rest[arm].clone().sub(rest[4]).applyQuaternion(trunk.quaternion))
       const goal=hip.clone().add(xyz(sign*.26,-.059,-.156).applyQuaternion(facing))
-      goal.lerp(xyz(.39+sign*.145,.806,female?-.07:-.285),ease(t,.37,.674))
+      goal.lerp(xyz(.39+sign*.166,female?.806:.996,female?-.07:-.238),ease(t,.37,.674))
       if(sign===1){
         goal.lerp(outerHandle,1-ease(t,.218,.37))
         goal.lerp(pull,ease(t,.59,.742)-ease(t,.938,1))
       }else goal.lerp(xyz(.873,.944,-.285),ease(t,.354,.47)-ease(t,.49,.673))
-      const reach=goal.sub(shoulder).clampLength(0,female?.627:.666).add(shoulder)
-      chain(upper,lower,shoulder,reach,xyz(sign*.35,-1,.73),female?.318:.34)
-      palm.position.copy(reach)
-      palm.quaternion.copy(lower.quaternion)
-      palm.rotateX(PI/2)
+      if(join){
+        const swing=hip.clone().add(xyz(sign*.266,-.082,sign*.237*cos(phase)).applyQuaternion(facing))
+        const still=sign<0?xyz(-.173,female?1.09:1.29,-2.77):
+          female?xyz(.562-change*.089,1.546+change*.098,-3.49):xyz(.48,.897,-2.957)
+        goal.lerp(swing.lerp(still,pose),join)
+      }
+      const reach=goal.sub(shoulder)
+      reach.setLength(Math.min(female?.51:.567,Math.max(.12,reach.length()-.08))).add(shoulder)
+      chain(arm,shoulder,reach,xyz(sign*.35,-1,.73).applyQuaternion(facing),facing)
+      const grip=joint[arm+2]
+      const knuckles=xyz(sign*.052,-.068,-.039).normalize()
+      if(!female&&t>.73){
+        const wheelGrip=new T.Quaternion().setFromUnitVectors(knuckles,xyz(sign*.003,.048,-.083).normalize())
+        grip.quaternion.slerp(wheelGrip,ease(t,sign>0?.92:.73,1))
+      }
+      if(female&&sign===1&&phone.visible){
+        grip.quaternion.slerp(new T.Quaternion().setFromUnitVectors(knuckles,xyz(-.023,.079,-.044).normalize()),pose)
+        phone.position.copy(reach).add(xyz(-.025,.057,-.061))
+        phone.rotation.set(-.18,.73,-.09-.13*change)
+      }
     }
     return door
   }

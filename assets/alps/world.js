@@ -1,3 +1,4 @@
+import {occupants} from './passenger.js'
 import {motorists} from './motorists.js'
 import {flight} from "./flight.js"
 import {horizonGLSL} from './horizon.js'
@@ -45,13 +46,13 @@ export async function world(canvas){
   const scene=new T.Scene()
   const loader=new T.TextureLoader().setPath('/assets/alps/')
   const names=['lake.webp','car.webp','asphalt_02_diff_1k.jpg','asphalt_02_nor_gl_1k.jpg','grass_path_2_diff_1k.jpg','rock_face_03_diff_1k.jpg','rock_face_03_nor_gl_1k.jpg','rocky_terrain_02_diff_1k.jpg','rocky_terrain_02_nor_gl_1k.jpg','peaks.webp','snow_02_diff_1k.jpg','snow_02_nor_gl_1k.jpg','stone_wall_02_diff_1k.jpg','stone_wall_02_nor_gl_1k.jpg','walchen.webp']
-  const [lake,rear,road,rn,grass,cliff,cn,stone,sn,peaks,powder,pn,wall,wn,arrival]=await Promise.all(names.map(async name=>{
+  const [lake,rear,road,rn,grass,cliff,cn,stone,sn,peaks,powder,pn,wall,wn,arrival,people]=await Promise.all([...names.map(async name=>{
     const tex=await loader.loadAsync(name)
     if(!name.includes('nor_gl'))tex.colorSpace=T.SRGBColorSpace
     tex.wrapS=tex.wrapT=T.RepeatWrapping
     tex.anisotropy=min(8,renderer.capabilities.getMaxAnisotropy())
     return tex
-  }))
+  }),occupants(loader)])
   for(const texture of [lake,arrival,peaks])texture.wrapS=texture.wrapT=T.ClampToEdgeWrapping
   const noon=new T.Color(0xffedce),late=new T.Color(0xffc58e)
   const skyline=new T.ShaderMaterial({
@@ -104,7 +105,7 @@ export async function world(canvas){
   const across=new T.Vector3().crossVectors(sun.up,sunlight).normalize()
   const vertical=new T.Vector3().crossVectors(sunlight,across).normalize()
   // Roadside world geometry is built once and culled by 80 m sectors.
-  const car=buildM4(scene,rear,skyline.uniforms)
+  const car=buildM4(scene,rear,skyline.uniforms,people)
   const chassis=scene.children.at(-1)
   const capture=reflections(renderer,scene,chassis,mobile)
   function solid(color,props={}){
@@ -572,10 +573,13 @@ export async function world(canvas){
     if(a.boarding!=null){
       const t=a.boarding,blend=T.MathUtils.smoothstep(t,.79,1)
       const chase=camera.position.clone(),rotation=camera.quaternion.clone(),fov=camera.fov
-      const az=h+.21-.36*t,r=5.42+.63*t
-      camera.position.copy(p).add(new T.Vector3(-sin(az)*r,1.77+1.06*t,cos(az)*r))
-      camera.lookAt(p.x,p.y+.91,p.z)
-      camera.fov=Math.max(28,2*Math.atan(.51/camera.aspect)*180/PI)
+      const front=t<-.316
+      const az=front?h+PI+.25+.16*t:h+.21-.36*t
+      const r=front?7.35-.82*t:5.42+.63*Math.max(0,t)
+      camera.position.copy(p).add(new T.Vector3(-sin(az)*r,front?1.34:1.77+1.06*Math.max(0,t),cos(az)*r))
+      if(front)camera.lookAt(p.x+sin(h)*2,p.y+.91,p.z-cos(h)*2)
+      else camera.lookAt(p.x,p.y+.91,p.z)
+      camera.fov=Math.max(front?25:28,2*Math.atan((front?.392:.51)/camera.aspect)*180/PI)
       camera.position.lerp(chase,blend)
       camera.quaternion.slerp(rotation,blend)
       camera.fov+=(fov-camera.fov)*blend
