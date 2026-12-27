@@ -113,7 +113,7 @@ export function gauge(footer){
     sweep.setAttribute('stroke',t>=.875?'#ff7354':'#ffca71')
     needle.setAttribute('transform',small?
       `translate(${6+198*t} ${14-32*t*(1-t)})`:`rotate(${146+248*t} 110 103)`)
-    write(speed,String(Math.round(a.v*3.6)))
+    write(speed,String(Math.round(Math.hypot(a.v,a.side||0)*3.6)))
     write(gear,'D'+(a.gear+1))
     const locked=input.hand||a.lock>.24
     write(brake,locked?'HANDBRAKE':input.brake||a.brake>.17?'BRAKE':'')

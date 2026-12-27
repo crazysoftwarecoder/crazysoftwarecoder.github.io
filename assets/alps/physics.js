@@ -47,7 +47,7 @@ export function createCar(){
   return {s:0,x:1.86,v:0,side:0,angle:0,yaw:0,wheel:0,roll:0,pitch:0,
     ax:0,ay:0,gas:0,brake:0,lock:0,front:0,rear:0,rpm:850,gear:0,shift:0,time:0,
     wheels:{front:{left:0,right:0},rear:{left:0,right:0}},
-    steerTime:0,prevSteer:0,catchDirection:0,slip:0,contact:0}
+    sliding:false,steerTime:0,prevSteer:0,catchDirection:0,slip:0,contact:0}
 }
 // Called at 120 Hz. Bicycle model with separate longitudinal/lateral tire
 // budgets per axle, longitudinal load transfer and an open-loop handbrake.
@@ -56,7 +56,9 @@ export function step(a,input,dt){
   const v=a.v
   const steer=clamp(input.steer||0,-1,1)
   const off=clamp((abs(a.x)-3.04)*1.6,0,1)
-  const grip=(1.09-.35*snow(a.s))*(1-.46*off)
+  // The outer part of the touch slider reserves grip for a hard turn.
+  const hard=input.slider&&!input.hand?smooth((abs(steer)-.63)/.37)*(1-a.lock):0
+  const grip=(1.09-.35*snow(a.s))*(1-.46*off)*(1+.28*hard)
   const bend=curvature(a.s)
   const hill=grade(a.s)
   const lateralGravity=-9.81*bank(a.s)
@@ -72,7 +74,7 @@ export function step(a,input,dt){
   const catchGain=.78+.22*smooth(a.steerTime/.28)
   const inputGain=input.analog?1:input.hand ? .5+.5*smooth(a.steerTime/.39) :
     a.catchDirection ? catchGain : rack
-  const steerLimit=atan(wheelbase*12.6/(v*v+64))+.009
+  const steerLimit=atan(wheelbase*(12.6+hard*6.2*smooth(v/16))/(v*v+64))+.009
   // Speed-sensitive return damping. Reduce residual rotation on release,
   // without snapping the heading to the road or opposing a deliberate drift.
   const damping=clamp(a.yaw*.081,-steerLimit*.36,steerLimit*.36)
@@ -90,8 +92,14 @@ export function step(a,input,dt){
   const thumb=steer*(1+.68*(1-abs(steer)))
   a.wheel=a.directSteer?thumb*steerLimit:follow(a.wheel,steerTarget,reversing?20:steer?rate:33)
   a.prevSteer=steer
-  a.gas=follow(a.gas,input.gas&&!input.brake&&!input.hand?clamp(Number(input.gas),0,1):0,12)
-  a.brake=follow(a.brake,clamp(Number(input.brake||0),0,1),16)
+  // A deliberate handbrake turn trades rear grip for rotation. Only
+  // assist braking in ordinary full-lock touch turns, never on approach.
+  if(input.hand&&abs(steer)>.12&&v>20&&(abs(bend)>.003||abs(curvature(a.s+12))>.01))a.sliding=true
+  const limit=Math.sqrt((9-2.6*snow(a.s))/max(.001,abs(bend)))
+  const assist=a.sliding?0:hard*clamp((v-limit)/3,0,1)
+  const gas=input.gas&&!input.brake&&!input.hand?clamp(Number(input.gas),0,1):0
+  a.gas=follow(a.gas,gas*max(0,1-assist*6),12)
+  a.brake=follow(a.brake,max(assist,clamp(Number(input.brake||0),0,1)),16)
   a.lock=follow(a.lock,input.hand?1:0,input.hand?28:12)
   a.shift=max(0,a.shift-dt)
   const rpm=v*78*gears[a.gear]
@@ -114,6 +122,7 @@ export function step(a,input,dt){
     const limit=Math.sqrt(max(.01,(load*grip)**2-fx*fx))
     return limit*tanh(stiffness*slip/limit)
   }
+  const entrySide=a.side
   const forward=max(4.8,v)
   const frontSlip=a.wheel-atan((a.side+1.4*a.yaw)/forward)
   const rearSlip=-atan((a.side-1.46*a.yaw)/forward)
@@ -153,10 +162,32 @@ export function step(a,input,dt){
     a.side=follow(a.side,1.46*a.yaw,k)
   }
   if(a.v<.02&&a.gas<.001&&(acc<=0||input.hand||input.brake)){a.v=0;a.yaw=0;a.side=0}
+  if(a.sliding){
+    // Arcade drift: integrate the direction of travel separately from
+    // the chassis angle. The player supplies the direction and strength.
+    // Countersteering and releasing Space unwind the slip progressively.
+    const speed=Math.hypot(v,entrySide)
+    const beta=Math.atan2(entrySide,v)
+    const holding=input.hand&&speed>13
+    const slideAngle=holding?-.40*steer:0
+    const nextBeta=follow(beta,slideAngle,holding?5.6:9)
+    const velocity=max(0,speed-dt*((holding?(input.gas?1.35:2.05):1.2)+brake+off*4+hill*9.81))
+    // Scale full-lock curvature to the bend radius at the current lane.
+    const radiusDemand=.00012+.994*abs(bend)/max(.85,1-a.x*bend)
+    const rate=steer*min(1.55,velocity*radiusDemand)
+    a.yaw=rate+(beta-nextBeta)/dt
+    a.v=velocity*cos(nextBeta)
+    a.side=velocity*sin(nextBeta)
+    if(!holding&&abs(nextBeta)<.007){
+      a.sliding=false
+      a.yaw=rate
+    }
+  }
   a.slip=clamp(max(0,abs(rearSlip)-.06)*6+a.lock,0,1)*min(1,v/6)
-  const travel=(a.v*cos(a.angle)-a.side*sin(a.angle))/(1-a.x*bend)
+  const direction=a.angle+(a.sliding?a.yaw*dt:0)
+  const travel=(a.v*cos(direction)-a.side*sin(direction))/(1-a.x*bend)
   a.s=clamp(a.s+travel*dt,0,lengthM)
-  a.x+=dt*(a.v*sin(a.angle)+a.side*cos(a.angle))
+  a.x+=dt*(a.v*sin(direction)+a.side*cos(direction))
   a.angle+=dt*(a.yaw-bend*travel)
   // Rail collision resolves normal and tangential components in the road
   // frame. Return to body coordinates after the impact rotates the chassis.
@@ -169,6 +200,7 @@ export function step(a,input,dt){
     const along=max(0,a.v*cos(a.angle)-a.side*sin(a.angle)-.62*impact)
     const rebound=n*min(normal,-.08*impact)
     a.contact=impact
+    a.sliding=false
     a.x=n*bound
     if(n*a.yaw>0)a.yaw=follow(a.yaw,0,24)
     if(n*a.angle>0){

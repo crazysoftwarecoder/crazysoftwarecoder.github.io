@@ -518,7 +518,7 @@ export async function world(canvas){
     const tall=width/height<1.1
     const follow=1-Math.exp(-dt*8.2)
     // Follow body yaw, with a small velocity component during deliberate slides.
-    const ideal=h+a.angle*(.88-.31*a.lock)+.11*Math.atan2(a.side,max(4,a.v))
+    const ideal=h+a.angle*(.88-.31*a.lock)+(a.sliding?.51:.11)*Math.atan2(a.side,max(4,a.v))
     if(!dt||a.time<.1){camYaw=ideal;camGrade=tilt}
     camYaw+=(ideal-camYaw)*(a.directSteer?1-Math.exp(-dt*20):follow)
     camGrade+=(tilt-camGrade)*follow

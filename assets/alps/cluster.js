@@ -77,7 +77,7 @@ export function cluster(){
   function instruments(a){
     c.fillStyle=fade(0,384,'#111c29','#04080d','#010206')
     c.fillRect(0,0,1024,384)
-    const kmh=round(a.v*3.6)
+    const kmh=round(Math.hypot(a.v,a.side||0)*3.6)
     gauge(-1,kmh/300,6)
     gauge(1,a.rpm/8000,8)
     const tint=a.lock>.15?red:a.shift>0?'#ffc655':white
