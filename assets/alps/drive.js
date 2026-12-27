@@ -47,7 +47,7 @@ function menu(done=false){
   $('main').hidden=true
   $('section').hidden=false
   $('section').className='overlay'
-  $('small').textContent='Alpine Run   /   Bavaria'
+  $('small').textContent='BMW M4 European Delivery'
   $('h1').textContent=done?'Walchensee':'Paused'
   const total=a.time-(launch??a.time)+penalty
   let result=(a.s/1000).toFixed(2)+' km   ·   '+clock(total)+(hits?'   ·   '+hits+' contact'+(hits===1?'':'s')+' (+'+penalty+' s)':'   ·   Clean drive')

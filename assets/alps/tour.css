@@ -107,3 +107,4 @@ aside button{padding:0}
 .wrecked small{color:#ffab78}
 .wrecked #go{background:#ffb573}
 @media(orientation:portrait){section.overlay.wrecked{justify-content:flex-end}}
+section h1 span{display:block;font-size:.42em;letter-spacing:-.055em;margin-top:.33em;white-space:nowrap}
