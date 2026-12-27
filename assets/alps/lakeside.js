@@ -1,0 +1,198 @@
+import * as T from './three.module.min.js'
+
+const {sin,cos,PI,abs}=Math
+const level=-3.6
+const up=new T.Vector3(0,1,0)
+const unit=new T.BoxGeometry()
+const post=new T.CylinderGeometry(1,1,1,9)
+
+// Bake fittings, planks and rigging into a single draw per moving object.
+function model(){
+  const position=[],colors=[],indices=[]
+  const matrix=new T.Matrix4(),rotation=new T.Quaternion(),tmp=new T.Vector3()
+  function part(shape,p,scale,q,color){
+    const first=position.length/3
+    const c=new T.Color(color)
+    matrix.compose(p,q,scale)
+    for(let i=0;i<shape.attributes.position.count;i++){
+      tmp.fromBufferAttribute(shape.attributes.position,i).applyMatrix4(matrix)
+      position.push(tmp.x,tmp.y,tmp.z)
+      colors.push(c.r,c.g,c.b)
+    }
+    for(const n of shape.index.array)indices.push(first+n)
+  }
+  function box(x,y,z,w,h,d,color,angle=0){
+    part(unit,new T.Vector3(x,y,z),new T.Vector3(w,h,d),rotation.setFromAxisAngle(up,angle),color)
+  }
+  function rod(a,b,r,color){
+    const p=new T.Vector3(...a),v=new T.Vector3(...b).sub(p)
+    const center=p.addScaledVector(v,.5)
+    const scale=new T.Vector3(r,v.length(),r)
+    part(post,center,scale,rotation.setFromUnitVectors(up,v.normalize()),color)
+  }
+  function face(a,b,c,d,color){
+    const k=position.length/3
+    const shade=new T.Color(color)
+    for(const pt of [a,b,c,d]){
+      position.push(...pt)
+      colors.push(shade.r,shade.g,shade.b)
+    }
+    indices.push(k,k+1,k+2,k,k+2,k+3)
+  }
+  function bake(){
+    const g=new T.BufferGeometry()
+    g.setAttribute('position',new T.Float32BufferAttribute(position,3))
+    g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+    g.setIndex(indices)
+    g.computeVertexNormals()
+    return g
+  }
+  return {box,rod,face,bake}
+}
+
+function pier(){
+  const {box,rod,bake}=model()
+  for(const side of [-1,1]){
+    box(5,.37,side*.77,11.9,.21,.19,0x573521)
+    for(let i=0;i<6;i++){
+      const x=i*2.08,z=side*1.01
+      rod([x,-.68,z],[x,.95,z],.116,0x744b31)
+      rod([x,.94,z],[x,1.002,z],.119,0xb59876)
+      rod([x,.77,z],[x,.85,z],.12,0x342b25)
+      if(i<5)rod([x,.01,z],[x+1.1,.43,z],.062,0x62412e)
+    }
+  }
+  const boards=[0xb88654,0xab7b50,0xba905f,0x92653f,0xb18763]
+  for(let j=0;j<55;j++)box(j*.212-.74,.51,0,.202,.088,1.94,boards[(j*11+j%3)%5])
+  // Ladder and safety ring at the outer end.
+  for(const z of [-.34,.34]){
+    rod([10.9,-.62,z],[10.9,1.03,z],.031,0xc7d1cc)
+    rod([10.9,1.03,z],[10.39,1.03,z],.031,0xc7d1cc)
+    rod([10.39,1.03,z],[10.39,.53,z],.031,0xc7d1cc)
+  }
+  for(let i=0;i<5;i++)rod([10.91,.56-.245*i,-.34],[10.91,.56-.245*i,.34],.029,0xb8bfbc)
+  rod([8.31,.6,1],[8.31,1.95,1],.044,0x343d42)
+  const ring=t=>[8.31+.346*cos(t),1.51+.346*sin(t),1.1]
+  for(let i=0;i<24;i++)rod(ring(i*PI/12),ring((i+1)*PI/12),.072,i%6<2?0xf4ebdd:0xef3d0d)
+  return bake()
+}
+
+// Bow faces local +X. The individual strakes curve upward toward both ends.
+function boat(sailing,accent){
+  const {box,rod,face,bake}=model()
+  const size=sailing?4.42:2.18,beam=sailing?1.48:.81
+  const sheer=t=>(sailing?.77:.42)+(.19*t*t+.078*t)
+  const point=(u,r,sign)=>{
+    const width=(1-u*u)*.85+.15-.144*u
+    return [u*size*(.91+.09*r),sheer(u)-.65*(1-r)*(sailing?1.73:1),sign*beam*width*(.51+.49*r)]
+  }
+  const palette=sailing?[accent,0xf3f2df,0xe7e6d7,accent,0xfffcf1]:[0x523422,0x82502b,0x96572e,0xbc8043,0xe5be77]
+  for(let i=0;i<18;i++){
+    const a=i/9-1,b=(i+1)/9-1
+    for(const side of [-1,1]){
+      for(let j=0;j<5;j++){
+        const low=j/5,high=(j+1)/5
+        face(point(a,low,side),point(b,low,side),point(b,high,side),point(a,high,side),palette[j])
+      }
+    }
+    const h=sailing?1:.49
+    face(point(a,h,-1),point(a,h,1),point(b,h,1),point(b,h,-1),sailing?0xece6d7:0x633815)
+  }
+  face(point(-1,0,-1),point(-1,0,1),point(-1,1,1),point(-1,1,-1),palette[2])
+  if(!sailing){
+    for(const x of [-1.18,-.08,1])box(x,.355,0,.37,.06,x===-.08?1.46:1.12,0xda9e64)
+    for(const side of [-1,1]){
+      rod([-1.6,.422,.36*side],[1.12,.422,.18*side],.039,0xffce87)
+      box(-1.3,.43,.34*side,.58,.046,.17,0xcf9357)
+    }
+    rod([-1.65,.535,0],[-2.57,.81,-1.1],.018,0xc9b081)
+    rod([2.09,.62,0],[1.58,.81,-1.1],.018,0xc9b081)
+  }else{
+    box(-.41,1,0,3.77,.55,1.97,0xe9e8de)
+    box(-.4,1.07,0,3.17,.22,2.01,0x29364a)
+    rod([.48,.71,0],[.48,12.98,0],.061,0xc7d1d0)
+    rod([.48,1.95,0],[-4.09,1.95,0],.069,0xc7d1d0)
+    for(const side of [-1,1]){
+      rod([.48,12.83,0],[4.27*side,.98,0],.015,0x4d5054)
+      const at=(u,v)=>[.48+side*(.11+u*(1-v)*4.22),1.98+v*(side===1?9.36:10.72),(.81*sin(PI*u)+.28*u)*(1-v)]
+      for(let i=0;i<6;i++)for(let j=0;j<12;j++){
+        const u=i/6,v=j/12
+        const tint=j===2||j===9&&side<0?accent:(j%3?0xfffcef:0xe5e6df)
+        face(at(u,v),at(u+1/6,v),at(u+1/6,v+1/12),at(u,v+1/12),tint)
+      }
+    }
+  }
+  return bake()
+}
+
+function reeds(){
+  const {face,bake}=model()
+  for(let i=0;i<33;i++){
+    const a=i*2.4,x=cos(a)*.71,z=sin(a)*.89
+    const h=.61+.55*abs(sin(i*4.12)),lean=.34*sin(a*9)
+    const tint=[0x9e9a47,0x818d37,0x5c7126,0xaeb451][i%4]
+    face([x,-.25,z],[x+.043,-.25,z],[x+lean+.022,h,z+.3],[x+lean,h+.16,z+.3],tint)
+    if(i%4===0)face([x+lean,h,z+.3],[x+lean+.06,h,z+.3],[x+lean+.1,h+.24,z+.3],[x+lean+.05,h+.24,z+.3],0x875127)
+  }
+  return bake()
+}
+
+export function lakeside(scene,point,heading){
+  const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
+  const dock=pier(),rowboat=boat(false),grass=reeds()
+  const yachts=[0x235681,0xb72b1e,0xb77e2c].map(c=>boat(true,c))
+  const groups=[]
+  function place(s,x,range){
+    const root=new T.Group()
+    root.userData.lakeside=true
+    root.position.copy(point(s,x))
+    root.position.y=level
+    root.rotation.y=-heading(s)
+    scene.add(root)
+    groups.push({root,s,range})
+    return root
+  }
+  for(const s of [32,245,493,3690,3950,4192]){
+    const root=place(s,11.5,212)
+    const platform=new T.Mesh(dock,material)
+    platform.castShadow=platform.receiveShadow=true
+    root.add(platform)
+    const hull=new T.Mesh(rowboat,material)
+    hull.position.set(8.81,0,2.12)
+    hull.castShadow=hull.receiveShadow=true
+    root.add(hull)
+    groups[groups.length-1].hull=hull
+    const clumps=new T.InstancedMesh(grass,material,50)
+    const instance=new T.Object3D()
+    for(let i=0;i<50;i++){
+      const t=s+(i%2?1:-1)*(2.4+i*.73+sin(i*.34)*3)
+      instance.position.copy(point(t,13.88+sin(i*.55)*.95)).sub(root.position).applyAxisAngle(up,heading(s))
+      instance.position.y=0
+      instance.rotation.y=i*2.39
+      instance.scale.setScalar(.7+.57*abs(cos(8.01*i)))
+      instance.updateMatrix()
+      clumps.setMatrixAt(i,instance.matrix)
+    }
+    root.add(clumps)
+  }
+  const fleet=[[115,62],[189,97],[325,62],[527,117],[623,80],
+    [3720,68],[3850,97],[4010,75],[4152,69],[4270,85]]
+  for(const [i,[s,x]] of fleet.entries()){
+    const root=place(s,x,365)
+    const hull=new T.Mesh(yachts[i%3],material)
+    hull.rotation.y=i%2?.45:-.42
+    hull.scale.setScalar(.75+.3*abs(sin(i+2)))
+    root.add(hull)
+    groups[groups.length-1].hull=hull
+  }
+  return function update(s,time){
+    for(const {root,s:station,range,hull} of groups){
+      root.visible=station-s<range&&station-s>-70
+      if(!root.visible)continue
+      const phase=time*1.61+station
+      hull.position.y=.048*sin(phase)+.019*cos(phase*1.69)
+      hull.rotation.x=.031*sin(phase*.83)
+      hull.rotation.z=.012*cos(phase*1.25)
+    }
+  }
+}

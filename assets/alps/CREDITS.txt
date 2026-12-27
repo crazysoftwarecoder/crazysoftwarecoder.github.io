@@ -1,0 +1,15 @@
+Alpine Run
+The route and vehicle are artistic interpretations.
+
+Renderer: Three.js r160, MIT (three-LICENSE.txt)
+CC0 surface maps courtesy of Poly Haven, https://polyhaven.com/license
+https://polyhaven.com/a/asphalt_02
+https://polyhaven.com/a/grass_path_2
+https://polyhaven.com/a/rock_face_03
+https://polyhaven.com/a/rocky_terrain_02
+https://polyhaven.com/a/snow_02
+https://polyhaven.com/a/stone_wall_02
+
+The vehicle paint reference texture, showroom and mountain backdrops
+were generated for this prototype. No footage or reference photographs
+are distributed with the game.
