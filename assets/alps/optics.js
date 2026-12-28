@@ -30,13 +30,13 @@ const roadsideGLSL=`
     return weight*(1.-car);
   }
 `
-// Touch devices use a radial shutter, weighted toward the passing scenery.
+// Mobile keeps the sun rays but skips the desktop fallback blur entirely.
 // Leave the car, cockpit and central sightline in focus.
 function edgeBlur(renderer,scene,camera,direct,motion,sun,mobile=false){
   const target=new T.WebGLRenderTarget(1,1,{depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType),colorSpace:T.SRGBColorSpace,samples:mobile?0:Math.min(2,renderer.capabilities.maxSamples)})
   const dims=new T.Vector2(),post=new T.Scene(),screen=new T.OrthographicCamera(-1,1,1,-1,0,1)
   const rays=sunbeams(renderer,camera,screen,sun,target,true)
-  const lens=new T.ShaderMaterial({defines:{TRAIL_SAMPLES:mobile?8:18},
+  const lens=new T.ShaderMaterial({defines:{TRAIL_SAMPLES:mobile?0:18},
     uniforms:{...rays.params,depthMap:{value:target.depthTexture},image:{value:target.texture},aspect:{value:1},speed:{value:0},mode:{value:0}},
     vertexShader:`varying vec2 p;void main(){p=uv;gl_Position=vec4(position.xy,0.,1.);}`,
     fragmentShader:`
@@ -46,12 +46,13 @@ function edgeBlur(renderer,scene,camera,direct,motion,sun,mobile=false){
       uniform float speed,mode,aspect;
       uniform sampler2D image,depthMap;
       void main(){
-        vec2 radial=p-vec2(.5,.54);
         float z=texture2D(depthMap,p).r;
+        vec3 c=texture2D(image,p).rgb;
+        #if TRAIL_SAMPLES > 0
+        vec2 radial=p-vec2(.5,.54);
         float d=metres(z);
         float weight=roadside(p,d,mode,aspect);
         vec2 v=radial*weight*speed*.41;
-        vec3 c=texture2D(image,p).rgb;
         if(weight>.015&&speed>0.){
           float total=1.;
           float jitter=noiseOffset();
@@ -64,6 +65,7 @@ function edgeBlur(renderer,scene,camera,direct,motion,sun,mobile=false){
           }
           c/=total;
         }
+        #endif
         gl_FragColor=vec4(c+sunlight(p,z),1.);
         #include <colorspace_fragment>
       }`,
@@ -71,14 +73,12 @@ function edgeBlur(renderer,scene,camera,direct,motion,sun,mobile=false){
   })
   post.add(new T.Mesh(new T.PlaneGeometry(2,2),lens))
   return (a,dt,hood,cost)=>{
-    const strength=dt&&!motion.matches?exposure(a):0
+    const strength=!mobile&&dt&&!motion.matches?exposure(a):0
     const light=rays.update()
     if(!strength&&!light)return direct()
     renderer.getDrawingBufferSize(dims)
     target.setSize(dims.x,dims.y)
-    // Tall screens amplify the vertical streaks. Recheck on rotation.
-    const shutter=mobile?(camera.aspect<1 ? .14 : .45):1
-    lens.uniforms.speed.value=strength*shutter
+    lens.uniforms.speed.value=strength
     lens.uniforms.aspect.value=camera.aspect
     lens.uniforms.mode.value=Number(hood)
     renderer.setRenderTarget(target)
