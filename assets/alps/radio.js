@@ -5,7 +5,7 @@ export function radio(button,notice){
   player.loop=true
   player.preload='none'
   player.volume=.59
-  let index=0,paused=true,timer,sequence=0
+  let index=null,paused=true,timer,sequence=0
   function display(message){
     clearTimeout(timer)
     notice.textContent=message
@@ -23,10 +23,10 @@ export function radio(button,notice){
       display(tracks[index]+' unavailable')
     })
   }
-  button.onclick=()=>{
+  function select(next){
     ++sequence
     player.pause()
-    index=(index+1)%tracks.length
+    index=next
     display('♫  '+tracks[index])
     if(index){
       player.src='/assets/alps/'+files[index]+'.mp3'
@@ -36,8 +36,14 @@ export function radio(button,notice){
       player.load()
     }
   }
+  button.onclick=()=>select((index+1)%tracks.length)
   return {
     pause(){paused=true;sequence++;player.pause();notice.classList.remove('show')},
-    resume(){paused=false;if(index)play()}
+    resume(){
+      paused=false
+      // Start on the first user gesture. An explicit Off survives restarts.
+      if(index===null)select(files.indexOf('heavenless-trance'))
+      else if(index)play()
+    }
   }
 }
