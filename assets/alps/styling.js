@@ -43,7 +43,7 @@ export function wardrobe([body,head,hair]){
     shader.fragmentShader=moisture+'varying vec3 bindPoint;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec3 c=diffuseColor.rgb;
-      vec3 skin=vec3(.625,.288,.162);
+      vec3 skin=vec3(.587,.264,.15);
       float exposed=0.;
       float y=bindPoint.y,x=abs(bindPoint.x);
       float grain=dot(c,vec3(.299,.587,.114));
@@ -71,10 +71,10 @@ export function wardrobe([body,head,hair]){
       }else if(x<.209){
         float fabric=1.-smoothstep(.065,.174,c.r-c.b);
         // Keep the scoop edge continuous across the overlapping neckline meshes.
-        if(y>1.19 && y<1.38 && bindPoint.z<-.047 && x<.116){
+        if(y>1.19 && y<1.43 && bindPoint.z<.0 && x<.116){
           float edge=1.258+.076*pow(x/.11,1.72);
           float rim=smoothstep(edge-.0015,edge+.0015,y);
-          float blend=(1.-smoothstep(.072,.115,x))*(1.-smoothstep(1.327,1.378,y));
+          float blend=(1.-smoothstep(.072,.115,x))*(1.-smoothstep(1.395,1.43,y));
           float shade=exp(-pow(x/.016,2.))*(1.-smoothstep(1.26,1.326,y));
           vec3 neckline=skin*(.98+.08*grain)*(1.-.42*shade);
           c=mix(c,neckline,blend*rim);
@@ -91,43 +91,49 @@ export function wardrobe([body,head,hair]){
       #include <roughnessmap_fragment>
       roughnessFactor=mix(roughnessFactor,.41-.124*film-.115*dew,exposed);
     `).replace('#include <opaque_fragment>',`
+      float collar=smoothstep(1.27,1.395,bindPoint.y);
+      outgoingLight+=exposed*c*mix(vec3(.19,.145,.12),vec3(.07,.05,.035),collar);
       float grazing=1.-max(0.,dot(normal,normalize(vViewPosition)));
       outgoingLight+=vec3(1.,.82,.65)*exposed*pow(grazing,3.)*(.035+.065*film+.065*dew);
+      float joinSkin=smoothstep(1.32,1.368,bindPoint.y)*(1.-smoothstep(.07,.106,abs(bindPoint.x)));
+      outgoingLight=mix(outgoingLight,vec3(.555,.267,.165),joinSkin*exposed);
       #include <opaque_fragment>
     `)
   }
   head.roughness=.42
   head.onBeforeCompile=shader=>{
-    shader.vertexShader='varying float smile;\n'+shader.vertexShader.replace('#include <morphtarget_vertex>',`
+    shader.vertexShader='varying float smile; varying float neck;\n'+shader.vertexShader.replace('#include <morphtarget_vertex>',`
       #include <morphtarget_vertex>
+      neck=(1.-smoothstep(1.388,1.41,position.y))*(1.-smoothstep(.07,.106,abs(position.x)));
       smile=clamp(morphTargetInfluences[1],0.,1.);
     `)
-    shader.fragmentShader=moisture+'varying float smile;\n'+shader.fragmentShader
+    shader.fragmentShader=moisture+'varying float smile; varying float neck;\n'+shader.fragmentShader
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
-      vec2 lip=(vMapUv-vec2(.499,.594))/vec2(.055,.022);
+      vec2 lip=(vMapUv-vec2(.499,.583))/vec2(.055,.022);
       float stain=1.-smoothstep(.5,1.06,length(lip));
-      diffuseColor.rgb*=mix(vec3(1.12,1.035,.98),vec3(1.09,.45,.43),stain);
+      diffuseColor.rgb*=mix(vec3(1.02,1.01,1.),vec3(1.04,.92,.97),stain);
       // Follow the pose morph so the smile relaxes after the photo.
       float x=abs(lip.x);
       float y=lip.y-.28*x*x;
-      float open=smile*.43*max(0.,1.-x*x*1.3);
+      float open=smile*.34*max(0.,1.-x*x*1.3);
       float mouth=(1.-smoothstep(open,open+.08,abs(y)))*smoothstep(.02,.12,open);
       float edge=smoothstep(-.29,-.19,y+.045*cos(27.*x));
-      float enamel=edge*(1.-smoothstep(.23,.36,y))*(1.-smoothstep(.42,.88,x));
-      diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.112,.028,.022),vec3(1.,.965,.91),enamel),mouth);
+      float enamel=(.91+.09*cos(25.*x))*edge*(1.-smoothstep(.23,.36,y))*(1.-smoothstep(.42,.88,x));
+      diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.112,.028,.022),vec3(.71,.665,.59),enamel),mouth);
       vec2 blush=(abs(vMapUv-vec2(.5,.657))-vec2(.095,0.))/vec2(.066,.047);
-      diffuseColor.rgb*=mix(vec3(1.),vec3(1.14,.89,.88),1.-smoothstep(.1,1.,length(blush)));
+      diffuseColor.rgb*=mix(vec3(1.),vec3(1.025,.975,.98),1.-smoothstep(.1,1.,length(blush)));
       vec2 brow=(abs(vMapUv-vec2(.5,.757))-vec2(.071,0.))/vec2(.05,.019);
-      diffuseColor.rgb*=1.-.27*(1.-smoothstep(.55,1.,length(brow)));
+      diffuseColor.rgb*=1.-.06*(1.-smoothstep(.55,1.,length(brow)));
       float dew=humidity(vMapUv*47.);
-      diffuseColor.rgb*=vec3(1.065,.977,.925)+.052*dew;
+      diffuseColor.rgb*=1.+.052*dew;
+
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
       roughnessFactor-=.095*dew+.06*smoothstep(.55,.78,vMapUv.y);
     `)
   }
   hair.roughness=.47
-  hair.emissive.setHex(0x241605)
-  hair.color.setRGB(1.32,1.17,.98)
+  hair.emissive.setHex(0x100702)
+  hair.color.setRGB(.68,.52,.41)
 }

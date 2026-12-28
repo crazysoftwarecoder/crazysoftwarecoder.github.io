@@ -169,9 +169,21 @@ export function boarding(body,side,{mesh,rest,joint}){
   const phone=new T.Group()
   if(female){
     rig.add(phone)
-    add(phone,new T.BoxGeometry(.087,.17,.016),nickel)
-    add(phone,new T.BoxGeometry(.081,.164,.018),cloth(0x263748))
-    for(const [x,y] of [[-.022,.057],[.005,.04],[-.022,.024]])oval(phone,shoes,x,y,-.012,.012,.012,.005)
+    const shell=new T.Shape()
+    const w=.039,h=.08,r=.009
+    shell.moveTo(-w+r,-h)
+    shell.lineTo(w-r,-h).quadraticCurveTo(w,-h,w,-h+r)
+    shell.lineTo(w,h-r).quadraticCurveTo(w,h,w-r,h)
+    shell.lineTo(-w+r,h).quadraticCurveTo(-w,h,-w,h-r)
+    shell.lineTo(-w,-h+r).quadraticCurveTo(-w,-h,-w+r,-h)
+    const casing=new T.ExtrudeGeometry(shell,{depth:.009,bevelThickness:.0015,bevelSize:.001,bevelSegments:3,curveSegments:5})
+    add(phone,casing,new T.MeshStandardMaterial({color:0x41495a,metalness:.55,roughness:.34})).position.z=-.0045
+    const glass=new T.MeshStandardMaterial({color:0x142337,metalness:.38,roughness:.12})
+    for(const [x,y] of [[-.022,.061],[.002,.047],[-.022,.033]]){
+      oval(phone,nickel,x,y,-.006,.012,.012,.004)
+      oval(phone,glass,x,y,-.009,.009,.009,.002)
+    }
+    oval(phone,cloth(0xffedcf),.002,.065,-.006,.004,.004,.001)
   }
   function approachYaw(u){
     return .19-1.63*ease(u,0,.14)-1.7*ease(u,.15,.38)-1.823*ease(u,.8,1)
@@ -231,7 +243,7 @@ export function boarding(body,side,{mesh,rest,joint}){
       const blink=ease(cycle,0,.061)-ease(cycle,.069,.182)
       const flinch=mode==='exit'?ease(now,.16,.23)-ease(now,.28,.46):0
       face[0]=Math.max(blink,flinch)
-      face[1]=pose*(1.15+.22*change)+seatedWeight*(mode==='exit'?0:.13)
+      face[1]=pose*((female?.79:1.1)+.17*change)+seatedWeight*(mode==='exit'?0:.13)
       face[2]=mode==='exit'?(.56*ease(now,.21,.54)+.39*react)*(1-.36*glance):0
       const release=.55*gait+.29*stepOut+.55*react
       face[3]=clamp(release+(female?.29*seatedWeight:0),0,1)
@@ -345,7 +357,7 @@ export function boarding(body,side,{mesh,rest,joint}){
     if(join){
       const neutral=head.quaternion.clone()
       head.rotation.x=pose*(.05+.1*change)-.095*(1-pose)
-      head.rotation.y=side*(yaw+.58*gait*(approachYaw(Math.min(1,walk+.048))-approachYaw(walk)))-(female?.58:.7)*pose
+      head.rotation.y=side*(yaw+.58*gait*(approachYaw(Math.min(1,walk+.048))-approachYaw(walk)))-(female?.77:.86)*pose
       head.rotation.z=side*(.076+.105*change)*pose
       head.quaternion.slerp(neutral,1-join)
     }
@@ -429,7 +441,7 @@ export function boarding(body,side,{mesh,rest,joint}){
       }
       if(female&&sign===1&&phone.visible){
         grip.quaternion.slerp(new T.Quaternion().setFromUnitVectors(knuckles,xyz(-.023,.079,-.044).normalize()),pose)
-        phone.position.copy(reach).add(xyz(-.025,.057,-.061))
+        phone.position.copy(reach).add(xyz(-.054,.055,-.098))
         phone.rotation.set(-.18,.73,-.09-.13*change)
       }
     }

@@ -614,6 +614,13 @@ export async function world(canvas){
       if(front)camera.lookAt(p.x+sin(h)*2,p.y+.91,p.z-cos(h)*2)
       else camera.lookAt(p.x,p.y+.91,p.z)
       camera.fov=Math.max(front?25:28,2*Math.atan((front?.392:.51)/camera.aspect)*180/PI)
+      // Begin on the couple and widen to the full car as they break the pose.
+      if(front){
+        const close=1-T.MathUtils.smoothstep(t,-.92,-.53)
+        camera.position.lerp(point(s+4.76,.64,1.61),close)
+        camera.lookAt(point(s+2+.94*close,.13*close,.928+(tall?.27:.61)*close))
+        camera.fov=T.MathUtils.lerp(camera.fov,Math.max(19,2*Math.atan((tall?.318:.347)/camera.aspect)*180/PI),close)
+      }
       camera.position.lerp(chase,blend)
       camera.quaternion.slerp(rotation,blend)
       camera.fov+=(fov-camera.fov)*blend

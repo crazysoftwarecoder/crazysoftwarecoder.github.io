@@ -8,8 +8,8 @@ export function flowingHair(head){
   const random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
   const {sin,cos,PI}=Math
   const segments=22
-  for(let lock=0;lock<47;lock++){
-    const angle=(lock/46-.5)*4.54
+  for(let lock=0;lock<65;lock++){
+    const angle=(lock/64-.5)*4.94+.095
     const phase=random()*PI*2
     const length=.31+random()*.124-.055*sin(angle)
     const tone=random()
@@ -17,22 +17,22 @@ export function flowingHair(head){
     for(let j=0;j<9;j++){
       const a=angle+(random()-.5)*.14
       const side=sin(a),back=cos(a)
-      const radius=.106+random()*.018
+      const radius=.093+random()*.018
       const depth=radius+.023
-      const wave=phase+.6*random()
+      const wave=phase+.38*random()
       const len=length*(.76+.29*random())
       const flyaway=j===8||loose
-      const width=flyaway?.0012:j<2?.0055:.0027
-      const sway=flyaway?.026:.013
-      const tint=new T.Color(0x704024).lerp(new T.Color(0xffe2a3),.12+.4*tone+.47*random())
+      const width=flyaway?.0008:j<2?.005:.0022
+      const sway=flyaway?.021:.015
+      const tint=new T.Color(0x653820).lerp(new T.Color(0xffd697),.12+.4*tone+.47*random())
       for(let k=0;k<=segments;k++){
         const t=k/segments,root=Math.min(1,t*4)
-        const r=.62+.38*Math.sin(Math.min(1,t*7)*PI/2)
+        const r=.10+.90*Math.sin(Math.min(1,t*7)*PI/2)
         const x=side*radius*r+t*(side*.037-.017)+root*sway*sin(wave+t*10)
-        const y=.181-.05*root-len*t
+        const y=.241-.107*root**1.85-len*t
         const z=back*depth*r+.015+t*(back*.07+.012)+root*sway*cos(t*13+wave)
-        const w=width*(1-t*t)*(.81+.18*cos(t*9+wave))
-        const shade=(.23+.42*root)*(.86+.14*sin(t*19+phase))
+        const w=width*(1+.63*(1-root))*(1-t*t)*(.81+.18*cos(t*9+wave))
+        const shade=(.14+.49*root)*(.86+.14*sin(t*19+phase))
         const i=positions.length/3
         for(const edge of [-1,1]){
           positions.push(x+w*edge*(.86+.14*back),y,z-w*edge*side)
@@ -61,7 +61,18 @@ export function flowingHair(head){
       transformed.y+=rise*(len-.009+.035*cos(p)+.032*sin(wave+p)+.018*cos(1.8*wave));
       transformed.y+=.066*sin(3.14159*t)*air;
       transformed.z+=rise*(len+.045+.019*cos(p+wave));
-      vColor.rgb*=.84+.21*sin(17.*t+p+air*bend);
+      // Directional sheen along a bent fibre, evaluated per vertex so
+      // the highlight travels down each lock as it lifts in the wind.
+      vec3 tangent=normalize(normalMatrix*vec3(.23*cos(p+t*10.),-1.+air,.28*sin(p+t*13.)+air));
+      vec3 viewDir=normalize(-(modelViewMatrix*vec4(transformed,1.)).xyz);
+      vec3 light=normalize(mat3(viewMatrix)*vec3(-.72,.68,-.47));
+      vec3 halfway=normalize(viewDir+light);
+      float alignment=dot(tangent,halfway)+.12;
+      float sheen=exp(-19.*alignment*alignment);
+      float facing=dot(normalMatrix*vec3(guide.w,.45,cos(guide.w*2.)),light);
+      float lit=smoothstep(-.58,.9,facing);
+      vColor.rgb*=vec3(1.,.91,.79)*(.45+.55*lit+.19*sin(17.*t+p+air*bend));
+      vColor.rgb+=vec3(.15,.092,.048)*sheen*(.23+lit)*smoothstep(0.,.15,t);
     `)
   }
   const strands=new T.Mesh(g,m)

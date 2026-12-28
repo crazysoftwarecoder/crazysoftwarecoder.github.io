@@ -1,3 +1,4 @@
+import {refine} from './refine.js'
 import {wardrobe} from './styling.js'
 // Adapted Microsoft Rocketbox, Male_Adult_07 and Female_Party_01.
 // https://github.com/microsoft/Microsoft-Rocketbox (see rocketbox-license.txt)
@@ -9,7 +10,9 @@ async function model(loader,name){
   const [data,...materials]=await Promise.all([
     fetch('/assets/alps/'+name+'.json').then(r=>r.json()),
     ...['body','head','opacity'].map(async part=>{
-      const map=await loader.loadAsync(name+'-'+part+'.webp')
+      const portrait=name==='rider'&&part==='head'
+      const map=await loader.loadAsync(portrait?'rider-portrait.webp':name+'-'+part+'.webp')
+      map.anisotropy=4
       map.colorSpace=T.SRGBColorSpace
       map.wrapS=map.wrapT=T.RepeatWrapping
       return new T.MeshStandardMaterial({map,roughness:.8,side:T.DoubleSide,
@@ -21,9 +24,20 @@ async function model(loader,name){
   const pos=[],uv=[],joints=[],weights=[]
   for(let k=0;k<vertices.length;k+=13){
     for(let i=0;i<3;i++)pos.push(vertices[k+i]/10000)
-    uv.push(vertices[k+3]/10000,vertices[k+4]/10000)
+    const u=vertices[k+3]/10000,v=vertices[k+4]/10000
+    // Register the new lip seam and nose to the original expression rig.
+    const offset=name==='rider' ? .011*Math.exp(-(((v-.59)/.078)**2+((u-.5)/.103)**2)) : 0
+    uv.push(u,v-offset)
     joints.push(...vertices.slice(k+5,k+9))
     weights.push(...vertices.slice(k+9,k+13))
+  }
+  // Tuck the lower neck under the bodice as the clavicle bends.
+  if(name==='rider')for(const i of new Set(indices[1])){
+    const y=pos[i*3+1]
+    const x=Math.abs(pos[i*3])
+    const overlap=(1-T.MathUtils.smoothstep(y,1.39,1.414))*(1-T.MathUtils.smoothstep(x,.068,.1))
+    pos[i*3+1]-=.007*overlap
+    pos[i*3+2]-=.003*overlap
   }
   geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
   geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
@@ -44,6 +58,7 @@ async function model(loader,name){
       return new T.BufferAttribute(offsets,3)
     })
   }
+  refine(geo,geo.morphAttributes.position)
   const mesh=new T.SkinnedMesh(geo,materials)
   mesh.frustumCulled=false
   mesh.normalizeSkinWeights()
@@ -57,9 +72,35 @@ async function model(loader,name){
   mesh.updateMatrixWorld(true)
   mesh.bind(new T.Skeleton(joint))
   if(name==='rider')wardrobe(materials,joint[5],rest[5])
+  if(name==='driver')materials[1].color.setRGB(1.22,1.13,1.06)
+  portraitLight(materials[1],name==='rider')
   return {mesh,rest,joint}
 }
 
 export function occupants(loader){
   return Promise.all(['driver','rider'].map(name=>model(loader,name)))
+}
+
+// Both head atlases pack the cornea in the same separate UV island.
+function portraitLight(material,rider){
+  const style=material.onBeforeCompile
+  material.roughness=.49
+  material.onBeforeCompile=(shader,renderer)=>{
+    style.call(material,shader,renderer)
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      vec2 iris=(vMapUv-vec2(.263,.067))*30.;
+      float eye=1.-smoothstep(.84,1.04,length(iris));
+      float rim=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+      vec3 key=normalize(vec3(.52,.72,.56));
+      float soft=max(0.,dot(normal,key)*.65+.35);
+      outgoingLight+=diffuseColor.rgb*(vec3(.28,.21,.18)*soft+.075);
+      outgoingLight+=vec3(.28,.13,.075)*rim*rim*soft;
+      outgoingLight*=1.-.34*eye;
+      outgoingLight+=eye*(vec3(.003,.009,.012)+.53*exp(-95.*dot(iris-vec2(.17,.22),iris-vec2(.17,.22))));
+      ${rider?'outgoingLight=mix(outgoingLight,vec3(.555,.267,.165),neck);':''}
+      #include <opaque_fragment>
+    `)
+  }
+  // Wardrobe adds a second shader variant on the passenger.
+  material.customProgramCacheKey=()=>style.toString()
 }
