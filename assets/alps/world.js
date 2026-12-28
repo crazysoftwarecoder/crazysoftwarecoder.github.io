@@ -617,8 +617,8 @@ export async function world(canvas){
       // Begin on the couple and widen to the full car as they break the pose.
       if(front){
         const close=1-T.MathUtils.smoothstep(t,-.92,-.53)
-        camera.position.lerp(point(s+4.76,.64,1.61),close)
-        camera.lookAt(point(s+2+.94*close,.13*close,.928+(tall?.27:.61)*close))
+        camera.position.lerp(point(s+4.76,a.x+.64,1.61),close)
+        camera.lookAt(point(s+2+.94*close,a.x+.13*close,.928+(tall?.27:.61)*close))
         camera.fov=T.MathUtils.lerp(camera.fov,Math.max(19,2*Math.atan((tall?.318:.347)/camera.aspect)*180/PI),close)
       }
       camera.position.lerp(chase,blend)
