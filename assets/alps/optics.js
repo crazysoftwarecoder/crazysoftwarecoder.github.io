@@ -32,7 +32,7 @@ const roadsideGLSL=`
 `
 // Touch devices use a radial shutter, weighted toward the passing scenery.
 // Leave the car, cockpit and central sightline in focus.
-function edgeBlur(renderer,scene,camera,direct,motion,sun){
+function edgeBlur(renderer,scene,camera,direct,motion,sun,mobile=false){
   const target=new T.WebGLRenderTarget(1,1,{depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType),colorSpace:T.SRGBColorSpace,samples:Math.min(2,renderer.capabilities.maxSamples)})
   const dims=new T.Vector2(),post=new T.Scene(),screen=new T.OrthographicCamera(-1,1,1,-1,0,1)
   const rays=sunbeams(renderer,camera,screen,sun,target,true)
@@ -76,7 +76,9 @@ function edgeBlur(renderer,scene,camera,direct,motion,sun){
     if(!strength&&!light)return direct()
     renderer.getDrawingBufferSize(dims)
     target.setSize(dims.x,dims.y)
-    lens.uniforms.speed.value=strength
+    // Tall screens amplify the vertical streaks. Recheck on rotation.
+    const shutter=mobile?(camera.aspect<1 ? .14 : .45):1
+    lens.uniforms.speed.value=strength*shutter
     lens.uniforms.aspect.value=camera.aspect
     lens.uniforms.mode.value=Number(hood)
     renderer.setRenderTarget(target)
@@ -94,7 +96,7 @@ export function optics(renderer,scene,camera,mobile,sun){
   const direct=()=>renderer.render(scene,camera)
   const motion=matchMedia('(prefers-reduced-motion: reduce)')
   if(!renderer.capabilities.isWebGL2)return direct
-  if(mobile||!renderer.extensions.has('EXT_color_buffer_float'))return edgeBlur(renderer,scene,camera,direct,motion,sun)
+  if(mobile||!renderer.extensions.has('EXT_color_buffer_float'))return edgeBlur(renderer,scene,camera,direct,motion,sun,mobile)
   const depth=new T.DepthTexture(1,1,T.UnsignedIntType)
   const target=new T.WebGLRenderTarget(1,1,{
     type:T.HalfFloatType,depthTexture:depth,samples:Math.min(4,renderer.capabilities.maxSamples)
