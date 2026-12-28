@@ -1,3 +1,4 @@
+import {surfaceDetail,jacket} from './portrait.js'
 import {refine} from './refine.js'
 import {wardrobe} from './styling.js'
 // Adapted Microsoft Rocketbox, Male_Adult_07 and Female_Party_01.
@@ -10,8 +11,8 @@ async function model(loader,name){
   const [data,...materials]=await Promise.all([
     fetch('/assets/alps/'+name+'.json').then(r=>r.json()),
     ...['body','head','opacity'].map(async part=>{
-      const portrait=name==='rider'&&part==='head'
-      const map=await loader.loadAsync(portrait?'rider-portrait.webp':name+'-'+part+'.webp')
+      const portrait=part==='head'
+      const map=await loader.loadAsync(portrait?name+'-portrait.webp':name+'-'+part+'.webp')
       map.anisotropy=4
       map.colorSpace=T.SRGBColorSpace
       map.wrapS=map.wrapT=T.RepeatWrapping
@@ -72,7 +73,7 @@ async function model(loader,name){
   mesh.updateMatrixWorld(true)
   mesh.bind(new T.Skeleton(joint))
   if(name==='rider')wardrobe(materials,joint[5],rest[5])
-  if(name==='driver')materials[1].color.setRGB(1.22,1.13,1.06)
+  if(name==='driver')jacket(materials[0])
   portraitLight(materials[1],name==='rider')
   return {mesh,rest,joint}
 }
@@ -87,17 +88,34 @@ function portraitLight(material,rider){
   material.roughness=.49
   material.onBeforeCompile=(shader,renderer)=>{
     style.call(material,shader,renderer)
-    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+    shader.vertexShader='varying float crown;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      crown=smoothstep(${rider?'1.674,1.706':'1.732,1.76'},position.y);
+    `)
+    shader.fragmentShader='varying float crown;\n'+surfaceDetail+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
+      #include <roughnessmap_fragment>
+      float pore=pores(vMapUv);
+      float gloss=1.-smoothstep(.025,.043,length(vMapUv-vec2(.263,.067)));
+      roughnessFactor=mix(roughnessFactor+.12*pore,.19,gloss);
+    `).replace('#include <opaque_fragment>',`
       vec2 iris=(vMapUv-vec2(.263,.067))*30.;
       float eye=1.-smoothstep(.84,1.04,length(iris));
       float rim=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
-      vec3 key=normalize(vec3(.52,.72,.56));
+      vec3 key=normalize(vec3(-.62,.65,.47));
       float soft=max(0.,dot(normal,key)*.65+.35);
-      outgoingLight+=diffuseColor.rgb*(vec3(.28,.21,.18)*soft+.075);
+      outgoingLight+=diffuseColor.rgb*(vec3(.21,.175,.15)*soft+.045);
       outgoingLight+=vec3(.28,.13,.075)*rim*rim*soft;
-      outgoingLight*=1.-.34*eye;
+      outgoingLight*=1.+.084*pore-.28*eye;
+      outgoingLight+=.32*warmEdge(normal,normalize(vViewPosition));
+      // Shape the light under brows and cheekbones without painting shadows
+      // into the face texture or darkening the separate eye island.
+      vec2 cheek=(abs(vMapUv-vec2(.5,.644))-vec2(.103,0.))/vec2(.094,.046);
+      outgoingLight*=1.-.15*exp(-dot(cheek,cheek));
       outgoingLight+=eye*(vec3(.003,.009,.012)+.53*exp(-95.*dot(iris-vec2(.17,.22),iris-vec2(.17,.22))));
-      ${rider?'outgoingLight=mix(outgoingLight,vec3(.555,.267,.165),neck);':''}
+      ${rider?'outgoingLight=mix(outgoingLight,collarLight(normal),neck);':''}
+      outgoingLight*=1.-.14*smoothstep(.6,.92,rim);
+      vec3 rootTone=${rider?'vec3(.16,.089,.04)':'vec3(.012,.007,.005)'};
+      outgoingLight=mix(outgoingLight,rootTone*(.54+2.*diffuseColor.rgb)+.04*warmEdge(normal,normalize(vViewPosition)),.91*crown);
       #include <opaque_fragment>
     `)
   }

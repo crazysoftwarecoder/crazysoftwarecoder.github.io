@@ -1,3 +1,4 @@
+import {surfaceDetail} from './portrait.js'
 // Use undeformed body coordinates for the swimsuit piping. This keeps the
 // edges attached as the hips turn and the knees bend over the door sill.
 export function wardrobe([body,head,hair]){
@@ -40,7 +41,7 @@ export function wardrobe([body,head,hair]){
       vec3 radial=vec3((abs(position.x)-axis.x)*sign(position.x),-.008,.79*(position.z-axis.y));
       objectNormal=normalize(mix(objectNormal,normalize(radial),max(upper,lower)));
     `)
-    shader.fragmentShader=moisture+'varying vec3 bindPoint;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader=surfaceDetail+moisture+'varying vec3 bindPoint;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec3 c=diffuseColor.rgb;
       vec3 skin=vec3(.587,.264,.15);
@@ -82,7 +83,12 @@ export function wardrobe([body,head,hair]){
         }
         exposed=1.-fabric;
         c=mix(c,white,fabric);
-      }else exposed=1.;
+      }else{
+        exposed=1.;
+        // Keep knuckle shading while matching the hands to the forearms.
+        float hands=smoothstep(.48,.54,x);
+        c=mix(c,skin*(.58+.87*grain),hands*.78);
+      }
       vec2 region=vec2(bindPoint.x+.52*bindPoint.z,y);
       float dew=humidity(region*76.);
       float film=.5+.25*sin(y*47.+x*14.)+.25*cos(x*59.-bindPoint.z*19.);
@@ -91,12 +97,15 @@ export function wardrobe([body,head,hair]){
       #include <roughnessmap_fragment>
       roughnessFactor=mix(roughnessFactor,.41-.124*film-.115*dew,exposed);
     `).replace('#include <opaque_fragment>',`
+      float weave=fibre(vMapUv*.48);
+      outgoingLight*=1.+mix(.11*weave,.08*pores(vMapUv*.51),exposed);
+      outgoingLight+=warmEdge(normal,normalize(vViewPosition))*mix(.55,.32,exposed);
       float collar=smoothstep(1.27,1.395,bindPoint.y);
       outgoingLight+=exposed*c*mix(vec3(.19,.145,.12),vec3(.07,.05,.035),collar);
       float grazing=1.-max(0.,dot(normal,normalize(vViewPosition)));
       outgoingLight+=vec3(1.,.82,.65)*exposed*pow(grazing,3.)*(.035+.065*film+.065*dew);
       float joinSkin=smoothstep(1.32,1.368,bindPoint.y)*(1.-smoothstep(.07,.106,abs(bindPoint.x)));
-      outgoingLight=mix(outgoingLight,vec3(.555,.267,.165),joinSkin*exposed);
+      outgoingLight=mix(outgoingLight,collarLight(normal),joinSkin*exposed);
       #include <opaque_fragment>
     `)
   }
@@ -116,11 +125,11 @@ export function wardrobe([body,head,hair]){
       // Follow the pose morph so the smile relaxes after the photo.
       float x=abs(lip.x);
       float y=lip.y-.28*x*x;
-      float open=smile*.34*max(0.,1.-x*x*1.3);
+      float open=smile*.25*max(0.,1.-x*x*1.3);
       float mouth=(1.-smoothstep(open,open+.08,abs(y)))*smoothstep(.02,.12,open);
       float edge=smoothstep(-.29,-.19,y+.045*cos(27.*x));
       float enamel=(.91+.09*cos(25.*x))*edge*(1.-smoothstep(.23,.36,y))*(1.-smoothstep(.42,.88,x));
-      diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.112,.028,.022),vec3(.71,.665,.59),enamel),mouth);
+      diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.112,.028,.022),vec3(.54,.505,.47),enamel),mouth);
       vec2 blush=(abs(vMapUv-vec2(.5,.657))-vec2(.095,0.))/vec2(.066,.047);
       diffuseColor.rgb*=mix(vec3(1.),vec3(1.025,.975,.98),1.-smoothstep(.1,1.,length(blush)));
       vec2 brow=(abs(vMapUv-vec2(.5,.757))-vec2(.071,0.))/vec2(.05,.019);

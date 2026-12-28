@@ -30,6 +30,29 @@ const roadsideGLSL=`
     return weight*(1.-car);
   }
 `
+// The camera pulls away from the selfie before the couple starts walking.
+// Reject samples in front of the focus plane to avoid bleeding hair into sky.
+function portraitFocus(a){
+  return a.boarding==null?0:1-T.MathUtils.smoothstep(a.boarding,-.92,-.63)
+}
+const portraitGLSL=`
+  uniform float portrait;
+  vec3 focusBackground(sampler2D source,sampler2D depths,vec2 uv,float d,vec3 color,float aspect){
+    float radius=.006*portrait*smoothstep(2.55,8.,d);
+    if(radius<.00035)return color;
+    vec2 tap=vec2(1.,0.);
+    vec3 sum=color;
+    float count=1.;
+    for(int i=1;i<=12;i++){
+      tap=mat2(-.737,.676,-.676,-.737)*tap;
+      vec2 q=uv+tap*sqrt(float(i)/12.)*radius*vec2(1./aspect,1.);
+      float w=smoothstep(2.5,4.,metres(texture2D(depths,q).r));
+      sum+=texture2D(source,q).rgb*w;
+      count+=w;
+    }
+    return sum/count;
+  }
+`
 // Mobile keeps the sun rays but skips the desktop fallback blur entirely.
 // Leave the car, cockpit and central sightline in focus.
 function edgeBlur(renderer,scene,camera,direct,motion,sun,mobile=false){
@@ -37,17 +60,19 @@ function edgeBlur(renderer,scene,camera,direct,motion,sun,mobile=false){
   const dims=new T.Vector2(),post=new T.Scene(),screen=new T.OrthographicCamera(-1,1,1,-1,0,1)
   const rays=sunbeams(renderer,camera,screen,sun,target,true)
   const lens=new T.ShaderMaterial({defines:{TRAIL_SAMPLES:mobile?0:18},
-    uniforms:{...rays.params,depthMap:{value:target.depthTexture},image:{value:target.texture},aspect:{value:1},speed:{value:0},mode:{value:0}},
+    uniforms:{...rays.params,portrait:{value:0},depthMap:{value:target.depthTexture},image:{value:target.texture},aspect:{value:1},speed:{value:0},mode:{value:0}},
     vertexShader:`varying vec2 p;void main(){p=uv;gl_Position=vec4(position.xy,0.,1.);}`,
     fragmentShader:`
       ${sunlightGLSL}
       ${roadsideGLSL}
+      ${portraitGLSL}
       varying vec2 p;
       uniform float speed,mode,aspect;
       uniform sampler2D image,depthMap;
       void main(){
         float z=texture2D(depthMap,p).r;
         vec3 c=texture2D(image,p).rgb;
+        if(portrait>0.)c=focusBackground(image,depthMap,p,metres(z),c,aspect);
         #if TRAIL_SAMPLES > 0
         vec2 radial=p-vec2(.5,.54);
         float d=metres(z);
@@ -75,7 +100,8 @@ function edgeBlur(renderer,scene,camera,direct,motion,sun,mobile=false){
   return (a,dt,hood,cost)=>{
     const strength=!mobile&&dt&&!motion.matches?exposure(a):0
     const light=rays.update()
-    if(!strength&&!light)return direct()
+    lens.uniforms.portrait.value=portraitFocus(a)
+    if(!strength&&!light&&!lens.uniforms.portrait.value)return direct()
     renderer.getDrawingBufferSize(dims)
     target.setSize(dims.x,dims.y)
     lens.uniforms.speed.value=strength
@@ -107,7 +133,7 @@ export function optics(renderer,scene,camera,mobile,sun){
   const atmosphere=air(renderer,camera,screen,sun,target)
   const lens=new T.ShaderMaterial({
     uniforms:{
-      ...rays.params,scatter:{value:atmosphere.map},worldColor:{value:target.texture},depthMap:{value:depth},pixels:{value:dims},
+      ...rays.params,portrait:{value:0},scatter:{value:atmosphere.map},worldColor:{value:target.texture},depthMap:{value:depth},pixels:{value:dims},
       reprojection:{value:reproj},strength:{value:0},shutter:{value:0},cameraMode:{value:0}
     },
     vertexShader:`
@@ -117,6 +143,7 @@ export function optics(renderer,scene,camera,mobile,sun){
     fragmentShader:`
       ${sunlightGLSL}
       ${roadsideGLSL}
+      ${portraitGLSL}
       uniform sampler2D worldColor,depthMap,scatter;
       uniform mat4 reprojection;
       uniform float strength,shutter,cameraMode;
@@ -134,6 +161,7 @@ export function optics(renderer,scene,camera,mobile,sun){
         vec3 c=texture2D(worldColor,p).rgb;
         float z=texture2D(depthMap,p).r;
         float d=metres(z);
+        if(portrait>0.)c=focusBackground(worldColor,depthMap,p,d,c,pixels.x/pixels.y);
         vec2 ndc=p*2.-1.;
         if(z<.99998){
           vec4 old=reprojection*vec4(ndc,2.*z-1.,1.);
@@ -203,6 +231,7 @@ export function optics(renderer,scene,camera,mobile,sun){
     reproj.copy(current).invert().premultiply(prev)
     const enabled=valid&&lastMode===hood&&dt>.001&&dt<.06&&a.time>.15
     const strength=dt>0&&!motion.matches?exposure(a):0
+    lens.uniforms.portrait.value=portraitFocus(a)
     lens.uniforms.strength.value=strength
     lens.uniforms.shutter.value=enabled?Math.min(3.5,.026/dt)*strength:0
     lens.uniforms.cameraMode.value=Number(hood)
