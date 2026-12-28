@@ -6,6 +6,14 @@ export function wardrobe([body,head,hair]){
     shader.vertexShader='varying vec3 bindPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       bindPoint=position;
+    `).replace('#include <beginnormal_vertex>',`
+      #include <beginnormal_vertex>
+      // Bridge the old garment cuffs in bind space, before skinning.
+      float upper=smoothstep(.68,.755,position.y)*(1.-smoothstep(.79,.85,position.y));
+      float lower=smoothstep(.355,.42,position.y)*(1.-smoothstep(.444,.49,position.y));
+      vec2 axis=mix(vec2(.107,.044),vec2(.096,.023),upper);
+      vec3 radial=vec3((abs(position.x)-axis.x)*sign(position.x),-.008,.79*(position.z-axis.y));
+      objectNormal=normalize(mix(objectNormal,normalize(radial),max(upper,lower)));
     `)
     shader.fragmentShader='varying vec3 bindPoint;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
@@ -18,9 +26,15 @@ export function wardrobe([body,head,hair]){
         c*=vec3(.68,.54,.4);
       }else if(y<.955){
         float seam=.786+.125*smoothstep(.022,.181,x)-.04*smoothstep(.02,.113,bindPoint.z);
-        c=mix(skin*(.91+.25*grain),white,smoothstep(seam-.002,seam+.002,y));
+        c=mix(skin*(.98+.045*grain),white,smoothstep(seam-.002,seam+.002,y));
       }else if(x<.209){
         float fabric=1.-smoothstep(.065,.174,c.r-c.b);
+        // Keep the scoop edge continuous across the overlapping neckline meshes.
+        if(y>1.24 && y<1.38 && bindPoint.z<-.062 && x<.11){
+          float edge=1.301+.049*pow(x/.11,2.);
+          float coverage=1.-smoothstep(edge-.001,edge+.001,y);
+          fabric=max(fabric,coverage);
+        }
         c=mix(c,white,fabric);
       }
       diffuseColor.rgb=c;

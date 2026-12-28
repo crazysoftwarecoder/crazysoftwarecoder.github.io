@@ -4,16 +4,27 @@ import * as T from './three.module.min.js'
 // Build exposure from actual ground speed, including lateral drift.
 function exposure(a){
   const kmh=Math.hypot(a.v,a.side)*3.6
-  return T.MathUtils.clamp((kmh-60)/53,0,1.68)
+  const excess=Math.max(0,kmh-60)
+  // Fast onset followed by a longer ramp into motorway speeds.
+  return .58*(1-Math.exp(-excess/13))+.42*Math.min(excess/100,1)
 }
 // Keep the road ahead clear. Suppress the shutter on nearby cockpit
 // geometry, and taper it off towards the distant skyline in every view.
 const roadsideGLSL=`
   float metres(float z){return .15/(1.-z*(1.-.15/770.));}
+  // Stratify samples across the streak to avoid repeated fence posts.
+  float noiseOffset(){
+    return fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
+  }
+  float trailWeight(float d,float tap,float mode){
+    float protect=mode>.5?smoothstep(2.3,3.4,tap):1.;
+    return protect*(1.-.83*smoothstep(.34*d,1.65*d,abs(tap-d)));
+  }
   float roadside(vec2 uv,float d,float mode,float aspect){
     float x=abs(uv.x-.5);
     // Reserve the middle 60% for the road and car at every aspect ratio.
-    float weight=smoothstep(.3,.5,x)*(1.-smoothstep(38.,108.,d));
+    float band=clamp((x-.3)*5.,0.,1.);
+    float weight=band*(1.55-.55*band)*(1.-smoothstep(54.,150.,d));
     if(mode>.5)return weight*smoothstep(2.3,3.4,d);
     float car=(1.-smoothstep(.17,.235,x*aspect))*(1.-smoothstep(.56,.67,uv.y));
     return weight*(1.-car);
@@ -39,14 +50,15 @@ function edgeBlur(renderer,scene,camera,direct,motion,sun){
         float z=texture2D(depthMap,p).r;
         float d=metres(z);
         float weight=roadside(p,d,mode,aspect);
-        vec2 v=radial*weight*speed*.105;
+        vec2 v=radial*weight*speed*.41;
         vec3 c=texture2D(image,p).rgb;
         if(weight>.015&&speed>0.){
           float total=1.;
-          for(int i=1;i<12;i++){
-            vec2 q=p-v*(float(i)/11.);
+          float jitter=noiseOffset();
+          for(int i=1;i<=18;i++){
+            vec2 q=p-v*((float(i)-jitter)/18.);
             float sampleDepth=metres(texture2D(depthMap,q).r);
-            float w=1.-smoothstep(.22*d,.58*d,abs(sampleDepth-d));
+            float w=trailWeight(d,sampleDepth,mode);
             c+=texture2D(image,q).rgb*w;
             total+=w;
           }
@@ -126,17 +138,18 @@ export function optics(renderer,scene,camera,mobile,sun){
           vec2 shift=(old.xy/old.w-ndc)*.5*shutter;
           // Maintain a visible radial trail even on high-refresh displays.
           // Reprojection contributes the actual cornering direction.
-          shift=.65*shift-(p-vec2(.5,.54))*.096*strength;
+          shift=.52*shift-(p-vec2(.5,.54))*.4*strength;
           shift*=roadside(p,d,cameraMode,pixels.x/pixels.y);
           float reach=length(shift*pixels);
-          shift*=min(1.,min(122.,pixels.y*.128)/max(reach,.001));
+          shift*=min(1.,pixels.x*.23/max(reach,.001));
           if(reach>.65){
             vec3 trail=c;
             float sum=1.;
-            for(int i=1;i<=16;i++){
-              vec2 q=p+shift*(float(i)/16.);
+            float jitter=noiseOffset();
+            for(int i=1;i<=26;i++){
+              vec2 q=p+shift*((float(i)-jitter)/26.);
               float at=metres(texture2D(depthMap,q).r);
-              float weight=1.-smoothstep(d*.22,d*.58,abs(at-d));
+              float weight=trailWeight(d,at,cameraMode);
               trail+=texture2D(worldColor,q).rgb*weight;
               sum+=weight;
             }
@@ -187,9 +200,9 @@ export function optics(renderer,scene,camera,mobile,sun){
     current.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
     reproj.copy(current).invert().premultiply(prev)
     const enabled=valid&&lastMode===hood&&dt>.001&&dt<.06&&a.time>.15
-    const strength=enabled&&!motion.matches?exposure(a):0
+    const strength=dt>0&&!motion.matches?exposure(a):0
     lens.uniforms.strength.value=strength
-    lens.uniforms.shutter.value=strength?Math.min(3.5,.026/dt)*strength:0
+    lens.uniforms.shutter.value=enabled?Math.min(3.5,.026/dt)*strength:0
     lens.uniforms.cameraMode.value=Number(hood)
     prev.copy(current)
     valid=true

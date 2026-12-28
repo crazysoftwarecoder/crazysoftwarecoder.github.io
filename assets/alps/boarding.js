@@ -236,6 +236,17 @@ export function boarding(body,side,{mesh,rest,joint}){
       const release=.55*gait+.29*stepOut+.55*react
       face[3]=clamp(release+(female?.29*seatedWeight:0),0,1)
       face[4]=clamp(release+(female?.4*seatedWeight:0),0,1)
+      if(female&&face.length>=8){
+        // Offset soft tissue behind pelvic rotation and settle at foot plant.
+        const weight=gait+.65*stepOut*(1-stepOut)*4
+        const stride=gait?phase:stepOut*2*PI
+        face[5]=weight*sin(stride-.72)
+        face[6]=weight*(.73*sin(2*stride-.86)+.27*sin(4*stride-.57))
+        face[7]=seatedWeight
+        // Small delayed response to each footfall. The fitted bodice and
+        // underlying mesh share the same weights, fading to zero at the straps.
+        if(face.length>8)face[8]=weight*(.8*sin(2*stride-1.42)+.2*sin(4*stride-1.96))
+      }
       if(hair){
         // Airflow lifts the ends above the seat. The roots stay fixed,
         // with a lagging sideways sweep as the car turns or slows down.

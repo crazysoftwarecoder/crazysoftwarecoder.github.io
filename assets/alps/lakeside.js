@@ -48,7 +48,7 @@ function model(){
     g.computeVertexNormals()
     return g
   }
-  return {box,rod,face,bake}
+  return {box,rod,face,bake,part}
 }
 
 function pier(){
@@ -80,7 +80,7 @@ function pier(){
 
 // Bow faces local +X. The individual strakes curve upward toward both ends.
 function boat(sailing,accent){
-  const {box,rod,face,bake}=model()
+  const {box,rod,face,bake,part}=model()
   const size=sailing?4.42:2.18,beam=sailing?1.48:.81
   const sheer=t=>(sailing?.77:.42)+(.19*t*t+.078*t)
   const point=(u,r,sign)=>{
@@ -127,7 +127,7 @@ function boat(sailing,accent){
 }
 
 function reeds(){
-  const {face,bake}=model()
+  const {face,bake,part}=model()
   for(let i=0;i<33;i++){
     const a=i*2.4,x=cos(a)*.71,z=sin(a)*.89
     const h=.61+.55*abs(sin(i*4.12)),lean=.34*sin(a*9)
@@ -138,59 +138,162 @@ function reeds(){
   return bake()
 }
 
-// A moored, three-deck motor yacht. Build the flared hull from transverse
-// sections so the waterline, glazing and railings follow the same sheer.
+// Aft to bow in metres. Continuous transverse sections keep the sheer,
+// tapered window ribbons and teak margins on the same curved surface.
 function flagship(){
-  const {box,rod,face,bake}=model()
-  const hull=0x203245,glass=0x183445,white=0xf8f5e8,steel=0xb4c0c6,teak=0xb2855c
-  const edge=(t,y,side)=>{
-    const beam=4.72*(1-.17*(1-t)**8-.992*t**4)
-    return [-18+36*t+(y-2)*.42*t, y+.92*t**5,side*beam*(.9+.032*y)]
+  const {box,rod,face,bake,part}=model()
+  const pearl=0xfffefa,shade=0xbbccdb,trim=0xe8eff6,glass=0x091725,chrome=0xadc3ce
+  const dark=0x071222,teak=0xd2a279,bronze=0xbc6534
+  const dome=new T.SphereGeometry(1,20,12)
+  function ball(x,y,z,r,h,d,color){
+    part(dome,new T.Vector3(x,y,z),new T.Vector3(r,h,d),new T.Quaternion(),color)
   }
-  const levels=[[-1.65,hull],[.21,white],[.34,hull],[2.93,steel],[3.08,white],[3.62,teak]]
+  const beam=t=>5.1*(1-.25*(1-t)**22-.998*t**5)
+  const edge=(t,y,s)=>[-24+48*t+(y-5)*.37*t**6,y+1.24*t**6,s*beam(t)*(.93+.014*y)]
+  const steps=80
   for(const side of [-1,1]){
-    for(let i=0;i<32;i++){
-      const a=i/32,b=(i+1)/32
-      for(let j=0;j<levels.length-1;j++){
-        const [low,c]=levels[j],high=levels[j+1][0]
-        face(edge(a,low,side),edge(b,low,side),edge(b,high,side),edge(a,high,side),c)
+    for(let i=0;i<steps;i++){
+      const a=i/steps,b=(i+1)/steps
+      const strip=(lo,hi,c,k=1)=>face(edge(a,lo,side*k),edge(b,lo,side*k),edge(b,hi,side*k),edge(a,hi,side*k),c)
+      strip(-1.8,.17,dark)
+      strip(.17,.33,bronze)
+      strip(.33,1.1,pearl)
+      const top=i<16?1.1:5.18
+      if(i>=16){
+        strip(1.1,4.92,trim)
+        strip(4.92,5.18,pearl)
+        if(i>=22&&i<76){
+          const window=(t,upper)=>{
+            const curve=Math.max(0,(.38-t)/.105)**2
+            const taper=Math.max(0,(t-.84)/.11)
+            return edge(t,upper?4.38-.58*curve:2.88+.64*curve+1.28*taper*taper,side*1.005)
+          }
+          face(window(a,false),window(b,false),window(b,true),window(a,true),i%9===0?0x142537:glass)
+        }
+        if(i>31&&i<62&&i%6<4)strip(1.06,1.72,dark,1.007)
+        if(i>=64&&i%3===0)strip(1.27,1.59,glass,1.007)
       }
-      face(edge(a,3.62,side),edge(b,3.62,side),edge(b,3.62,0),edge(a,3.62,0),teak)
-      if(i%2===0)rod(edge(a,3.62,side),edge(a,4.39,side),.036,steel)
-      rod(edge(a,4.39,side),edge(b,4.39,side),.036,steel)
-      if(i>3&&i<26&&i%4!==0){
-        const port=(u,h)=>edge(u,h,side*1.009)
-        face(port(a,1.68),port(b-.004,1.68),port(b-.004,2.24),port(a,2.24),0x090f18)
-      }
+      face(edge(a,top,side),edge(b,top,side),edge(b,top,0),edge(a,top,0),teak)
+      rod(edge(a,top,side),edge(b,top,side),.113,pearl)
+      rod(edge(a,top+.74,side),edge(b,top+.74,side),.031,chrome)
+      if(i%3===0)rod(edge(a,top,side),edge(a,top+.74,side),.027,chrome)
     }
+    // Descending beach club stairs with flared quarter panels.
+    const q=side*4.87
+    face([-18,1.09,q],[-14,1.09,q],[-14,5.18,q],[-15.1,5.18,q],pearl)
+    rod([-18,1.16,q],[-15.1,5.18,q],.1,trim)
+    for(let i=0;i<12;i++)box(-18.2+i*.32,1.26+i*.34,side*3.87,.36,.34,1.54,i%2?teak:trim)
     for(let j=0;j<2;j++){
-      const x=-13+j*3.7,y=3.62+j*2.49,w=side*(3.85-j*.7),nose=9.5-j*4.3
-      face([x,y,w],[nose,y,w],[nose-1.92,y+2.36,w*.88],[x+1.38,y+2.36,w*.88],glass)
-      face([x,y,w],[x+1.37,y+2.37,w*.89],[x+2.4,y+2.37,w*.89],[x+1,y,w],white)
-      for(let k=x+3;k<nose-1;k+=2.18)rod([k,y,w],[k-.68,y+2.34,w*.89],.052,steel)
-      if(side===1){
-        face([nose,y,-w],[nose,y,w],[nose-1.92,y+2.36,w*.88],[nose-1.92,y+2.36,-w*.88],glass)
-        box((x+nose)/2-2.32,y+2.34,0,nose-x+2.66,.36,2*w+.43,white)
-        box((x+nose)/2,y+.26,0,nose-x+.36,.53,2*w+.14,white)
-      }
-      for(let k=0;k<4;k++)rod([x-k,y,w],[x-k,y+.85,w],.046,steel)
-      rod([x-3,y+.85,w],[x,y+.85,w],.048,steel)
+      box(-19.3-j*1.95,1.32,side*3.52,1.7,.36,1.04,trim)
+      box(-19.92-j*1.95,1.56,side*3.52,.48,.18,.99,pearl)
+      box(12+j*2.12,5.73,side*1.41,2,.43,2.53,pearl)
     }
-    rod([-4,8.5,side*2.8],[-2,10.8,side*2.11],.24,white)
-    rod([1,8.5,side*2.5],[.2,10.8,side*2.05],.13,white)
-    rod([-1,10.8,side*1.38],[-1,11.71,side*1.38],.56,white)
-    rod([-2.2,10.8,side*1.9],[-2.4,12.84,side*1.9],.045,steel)
-    box(10.8,4,side*1.6,2.3,.4,1.5,white)
   }
-  box(-17.94,1.28,0,.21,4.69,6.99,hull)
-  for(let j=0;j<9;j++)box(-20.3+j*.3,.44+j*.37,0,.68,.36,5.8,j%2?white:teak)
-  box(-20.28,.36,0,2.61,.26,7,teak)
-  box(-1.3,10.72,0,7.2,.29,4.84,white)
-  rod([-.8,10.7,0],[.1,14.3,0],.115,steel)
-  box(-.14,13.31,0,2.75,.18,.28,white)
-  rod([-17,6,0],[-17.6,8.34,0],.059,white)
-  for(let i=0;i<3;i++)box(-18.56,8.16-i*.32,0,1.92,.324,.045,[0x16151b,0xbb192a,0xffba1a][i])
-  return bake()
+  // Teak seams, stainless swim ladder and pool coping.
+  for(let i=0;i<37;i++){
+    const x=-23.6+i*.24
+    for(const side of [-1,1])box(x,1.116,side*3.02,.018,.014,1.68,0x956f52)
+  }
+  for(const side of [-1,1]){
+    const z=side*.39
+    rod([-23.5,1.11,z],[-24.5,1.72,z],.059,chrome)
+    rod([-24.5,1.72,z],[-24.5,.2,z],.059,chrome)
+    rod([-22.42,1.31,side*2.39],[-18.48,1.31,side*2.39],.054,trim)
+  }
+  for(let i=0;i<4;i++)box(-24.5,.29+i*.27,0,.2,.05,.8,chrome)
+  box(-14.36,3.11,0,.23,4.06,9.64,trim)
+  box(-14.5,2.77,0,.15,3.11,5.62,glass)
+  box(-23.98,.25,0,.04,1.71,7.12,trim)
+  box(-20.46,1.18,0,4.28,.19,5.06,pearl)
+  box(-20.46,1.29,0,3.97,.04,4.78,0x48c4ce)
+  // Three raked glasshouses with cantilevered decks and chamfered brows.
+  function deck(a,b,y,w,h){
+    const rim=(t,z,s)=>[a+(b-a)*t,y+z+.28*sin(t*PI)-.39*t**7,s*w*(1-.39*(1-t)**22-.58*t**12)]
+    for(let i=0;i<24;i++){
+      const u=i/24,v=(i+1)/24
+      for(const s of [-1,1]){
+        face(rim(u,0,s),rim(v,0,s),rim(v,h,s),rim(u,h,s),pearl)
+        face(rim(u,h,s),rim(v,h,s),rim(v,h,0),rim(u,h,0),trim)
+        face(rim(u,0,s),rim(v,0,s),rim(v,0,0),rim(u,0,0),shade)
+        rod(rim(u,h,s),rim(v,h,s),.071,pearl)
+      }
+    }
+    for(const t of [0,1])face(rim(t,0,-1),rim(t,h,-1),rim(t,h,1),rim(t,0,1),trim)
+  }
+  for(const [aft,bow,y,w,h] of [[-12.8,13,5.18,4.38,2.2],[-8.7,9.3,7.99,3.74,1.89],[-4.34,5,10.49,2.91,1.37]]){
+    const roof=y+h
+    deck(aft-2.94,bow-3.38,roof,w+.24,.61)
+    for(const side of [-1,1]){
+      const z=side*w
+      const pane=(u,v)=>{
+        const rake=3.32*v+1.48*v*v
+        const x=aft+.61*v+u*(bow-aft-.61*v-rake)
+        return [x,y-.12+v*(h+.23+.26*sin(PI*u)-.21*u**7),z*(1-.106*v-.23*u**9)]
+      }
+      for(let i=0;i<24;i++){
+        const a=i/24,b=(i+1)/24
+        face(pane(a,0),pane(b,0),pane(b,1),pane(a,1),i%5===2?0x10263a:glass)
+        if(i%3===0)rod(pane(a,0),pane(a,1),.029,0x233449)
+        rod(pane(a,.03),pane(b,.03),.136,pearl)
+      }
+      const sweep=(t,top)=>{
+        const [x,r,d]=pane(.04+.68*t,.03+.97*(1-(1-t)**1.7))
+        return [x,r+(top?.55:-.08)*(1-t),d*1.024]
+      }
+      for(let i=0;i<16;i++){
+        const a=i/16,b=(i+1)/16
+        face(sweep(a,0),sweep(b,0),sweep(b,1),sweep(a,1),pearl)
+      }
+      rod(pane(1,0),pane(1,1),.13,trim)
+      rod([aft-2.8,y,z],[aft-2.8,roof,z],.047,dark)
+      rod([aft-2.8,y+.72,z],[aft,y+.72,z],.038,chrome)
+      box(aft-1.23,y+.32,z*.69,1.55,.64,1.26,teak)
+      box(aft-1.23,y+.7,z*.69,1.61,.16,1.3,pearl)
+    }
+    face([aft,y,-w],[aft,y,w],[aft+.61,roof,w*.89],[aft+.61,roof,-w*.89],glass)
+    face([bow,y,-w*.77],[bow,y,w*.77],[bow-4.8,roof,w*.664],[bow-4.8,roof,-w*.664],0x142739)
+  }
+  for(const [x,y,w] of [[-15.5,8,3.73],[-11.39,10.5,3.19],[-7,12.49,2.45]]){
+    box(x+2.25,y+.036,0,4.1,.046,w*1.77,teak)
+    for(const side of [-1,1]){
+      for(let j=0;j<6;j++)rod([x+j*.81,y,w*side],[x+j*.81,y+.71,w*side],.031,chrome)
+      rod([x,y+.71,w*side],[x+4.1,y+.71,w*side],.043,chrome)
+      box(x+.87,y+.37,side*w*.57,1.11,.51,w*.68,trim)
+      box(x+.48,y+.67,side*w*.57,.31,.36,w*.68,pearl)
+    }
+    rod([x,y+.71,-w],[x,y+.71,w],.038,chrome)
+    ball(x+1.73,y+.38,0,.69,.33,.64,shade)
+  }
+  for(const side of [-1,1]){
+    const z=side*3.21
+    rod([-22,1.14,z],[-22,4.46,z],.046,dark)
+    rod([-15,1.14,z],[-15,4.63,z],.05,chrome)
+    face([-22,4.46,z],[-15,4.63,z],[-15,4.94,0],[-22,4.72,0],pearl)
+    const d=side*1.43
+    rod([-.42,12.42,d],[-.42,13.34,d],.74,trim)
+    ball(-.42,13.34,d,.74,.78,.74,pearl)
+    rod([-2.8,12.44,d],[-3,15.61,d],.035,chrome)
+    rod([1.1,12.52,side*.58],[.28,15.7,0],.24,dark)
+  }
+  rod([.28,12.51,0],[.28,18.83,0],.133,dark)
+  for(let i=0;i<4;i++){
+    const h=15.1+i*.94
+    box(.28,h,0,3.12-i*.55,.122,.27,dark)
+    rod([.22,h,.1],[.22,h+.38,.1],.043,chrome)
+  }
+  rod([-15.33,8.1,0],[-16.5,10.07,0],.063,chrome)
+  face([-16.5,10,0],[-17.8,9.61,.21],[-17.8,8.77,.21],[-16.05,9.3,0],0xdb2237)
+  const geometry=bake()
+  // Slight tumblehome, softer deck shadows, cool water bounce near the keel.
+  const {position,color}=geometry.attributes
+  for(let i=0;i<position.count;i++){
+    const y=position.getY(i)
+    const occlusion=1-.23*Math.exp(-Math.max(0,y)*.86)-.18*Math.exp(-((y-4.94)**2)/.11)
+    color.setXYZ(i,color.getX(i)*occlusion,color.getY(i)*occlusion,color.getZ(i)*(.85*occlusion+.15))
+    position.setY(i,y*.86)
+  }
+  geometry.computeVertexNormals()
+  return geometry
 }
 
 export function lakeside(scene,point,heading){
@@ -231,13 +334,15 @@ export function lakeside(scene,point,heading){
     }
     root.add(clumps)
   }
-  const mooring=place(4116,35,440)
-  const yacht=new T.Mesh(flagship(),material)
-  yacht.rotation.y=-.49
+  const mooring=place(4165,115,550)
+  const yacht=new T.Mesh(flagship(),new T.MeshStandardMaterial({
+    vertexColors:true,side:T.DoubleSide,roughness:.23,metalness:.16,envMapIntensity:.46
+  }))
+  yacht.rotation.y=PI-.08
   mooring.add(yacht)
   groups[groups.length-1].hull=yacht
   const fleet=[[115,62],[189,97],[325,62],[527,117],[623,80],
-    [3720,68],[3850,97],[4010,75],[4152,69],[4270,85]]
+    [3720,68],[3850,97],[3980,38],[4230,51],[4330,78]]
   for(const [i,[s,x]] of fleet.entries()){
     const root=place(s,x,365)
     const hull=new T.Mesh(yachts[i%3],material)

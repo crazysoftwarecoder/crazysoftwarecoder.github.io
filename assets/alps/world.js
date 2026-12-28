@@ -517,8 +517,8 @@ export async function world(canvas){
     }
     if(dt>0){
       frameCost+=(dt*1000-frameCost)*.055
-      if(++frames>=85){
-        const next=clamp(ratio+(frameCost>28?-.13:frameCost<18?.055:0),.63,1)
+      if(++frames>=(frameCost>22?32:85)){
+        const next=clamp(ratio+(frameCost>22?-.1:frameCost<17.5?.045:0),.63,1)
         if(next!==ratio){ratio=next;resize()}
         frames=0
       }
