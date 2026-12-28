@@ -1,3 +1,4 @@
+import {lakeGrid,waterUniforms} from './waves.js'
 import {horizonGLSL} from './horizon.js'
 import * as T from './three.module.min.js'
 
@@ -9,6 +10,7 @@ export function alpineLake(renderer,scene,panorama,mobile){
   const horizon=-3.6
   const material=new T.ShaderMaterial({
     uniforms:{
+      ...waterUniforms(),
       sky:panorama.lake,framing:panorama.framing,t:{value:0},mirrorMap:{value:target.texture},
       mirrorVP:{value:new T.Matrix4()},reflectionWeight:{value:0}
     },
@@ -16,8 +18,19 @@ export function alpineLake(renderer,scene,panorama,mobile){
       varying vec3 pos;
       varying vec4 projected;
       uniform mat4 mirrorVP;
+      uniform vec4 swell[6];
+      uniform float t;
+      varying vec3 wave;
       void main(){
         pos=(modelMatrix*vec4(position,1.)).xyz;
+        wave=vec3(0.);
+        for(int i=0;i<6;i++){
+          vec4 w=swell[i];
+          float a=dot(w.xy,pos.xz)-w.w*t;
+          wave+=w.z*vec3(w.x*cos(a),sin(a),w.y*cos(a));
+        }
+        wave*=1.-smoothstep(38.,122.,distance(pos,cameraPosition));
+        pos.y+=wave.y;
         projected=mirrorVP*vec4(pos,1.);
         gl_Position=projectionMatrix*viewMatrix*vec4(pos,1.);
       }`,
@@ -28,39 +41,47 @@ export function alpineLake(renderer,scene,panorama,mobile){
       uniform sampler2D sky,mirrorMap;
       ${horizonGLSL}
 
-      vec2 ripple(vec2 p,float dist){
-        // Wind across long ripples, short cross-waves broken up by small eddies.
-        float drift=sin(p.x*.61+p.y*.21+t*.6)+sin(p.y*1.15+t*.56)*.45;
-        vec2 w=vec2(sin(p.x*1.7+p.y*.81+t*.92+drift),sin(p.y*2.54-p.x*.9+t*1.37+drift));
-        w+=vec2(sin(p.y*6.48+p.x*2.91+t*2.1+drift),sin(p.x*8.7+p.y*4.9-t*2.42+drift))*.39;
-        w+=vec2(sin(p.y*17.+p.x*22.+t*3.3),sin(p.y*31.-p.x*13.+t*3.9))*(.21-smoothstep(7.,38.,dist)*.21);
-        return w*mix(.043,.004,smoothstep(0.,151.,dist));
+      uniform sampler2D chop;
+      varying vec3 wave;
+      vec3 ripples(vec2 coord){
+        return texture2D(chop,coord).xyz-vec3(.502);
       }
       void main(){
         vec3 v=normalize(pos-cameraPosition);
         float dist=distance(pos,cameraPosition);
-        vec2 noise=ripple(pos.xz,dist);
+        vec2 p=pos.xz;
+        // Different directions and phase velocities break up repeating crests.
+        mat2 turn=mat2(.8,-.6,.6,.8);
+        vec3 wind=ripples(p*.0027-vec2(.005,.001)*t);
+        vec3 a=ripples((p+wind.xy*1.4-vec2(1.42,-.48)*t)/22.7);
+        vec3 b=ripples((turn*p+a.xy*.19-vec2(.88,.17)*t)/9.3);
+        vec3 cros=ripples((p.yx+wind.xy*.37-vec2(.24,.56)*t)/3.74);
+        vec2 chopSlope=a.xy*.185+(b.xy*turn)*.143+cros.yx*.107;
+        float strength=clamp(.92+1.18*wind.z,.54,1.4);
+        vec2 noise=-wave.xz*.61-chopSlope*strength;
+        noise-=wind.xy*.05*smoothstep(36.,112.,dist);
         vec3 normal=normalize(vec3(noise.x,1.,noise.y));
         vec3 reflected=reflect(v,normal);
         float fresnel=.045+.955*pow(1.-clamp(dot(normal,-v),0.,1.),4.);
         vec2 uv=horizonUV(reflected);
         vec3 mountains=texture2D(sky,uv).rgb;
-        vec3 body=texture2D(sky,vec2(uv.x,framing.x-.085+noise.x+v.y*.2)).rgb;
-        vec3 c=mix(body,vec3(.011,.185,.179),.46);
-        c=mix(c,mountains,.13+.68*fresnel);
-        vec2 q=.5+.5*projected.xy/projected.w+noise*vec2(.13,.39);
+        float crest=wave.y+a.z*.053+b.z*.031;
+        vec3 body=mix(vec3(.012,.106,.131),vec3(.026,.26,.247),
+          clamp(.33+.84*crest+wind.z*.39-v.y*.51,0.,1.));
+        vec3 c=mix(body,mountains,.16+.64*fresnel);
+        vec2 q=.5+.5*projected.xy/projected.w+noise*vec2(.087,.28);
         if(all(greaterThan(q,vec2(.0)))&&all(lessThan(q,vec2(1.)))&&projected.w>0.){
           vec4 image=texture2D(mirrorMap,q);
           c=mix(c,image.rgb,image.a*reflectionWeight*min(1.,.49+fresnel));
         }
         vec3 sun=normalize(vec3(.58,.139,-.86));
-        float glint=pow(max(0.,dot(reflected,sun)),1250.);
-        c+=vec3(2.3,2.,1.5)*glint;
+        float glint=pow(max(0.,dot(reflected,sun)),2100.);
+        c+=vec3(1.95,1.74,1.34)*glint;
         gl_FragColor=vec4(mix(c,vec3(.31,.51,.6),smoothstep(130.,460.,dist)*.56),1.);
         #include <colorspace_fragment>
       }`
   })
-  const surface=new T.Mesh(new T.PlaneGeometry(1080,1350),material)
+  const surface=new T.Mesh(lakeGrid(mobile),material)
   surface.rotation.x=-Math.PI/2
   scene.add(surface)
   const up=new T.Vector3(),direction=new T.Vector3(),saved=new T.Color()
@@ -68,7 +89,7 @@ export function alpineLake(renderer,scene,panorama,mobile){
   return (camera,p,time,cost)=>{
     surface.visible=p.y<39
     if(!surface.visible)return
-    surface.position.set(p.x+238,horizon,p.z)
+    surface.position.set(p.x,horizon,p.z)
     material.uniforms.t.value=time
     const interval=mobile?.05:1/40
     if(time>prev&&time-prev<interval&&lastAspect===camera.aspect)return

@@ -461,6 +461,7 @@ export async function world(canvas){
   const traffic=motorists(scene,point,skyline.uniforms)
   const fly=flight(scene,point)
   const updatePass=pass(scene,point,mobile)
+  let waterTime=0
   const updateBoats=lakeside(scene,point,heading)
   const finishFrame=optics(renderer,scene,camera,mobile,sun)
   const updateLake=alpineLake(renderer,scene,skyline.uniforms,mobile)
@@ -646,8 +647,9 @@ export async function world(canvas){
     traffic(a,hood)
     fly(a)
     updatePass(a,camera)
-    updateBoats(s,a.time)
-    updateLake(camera,p,a.time,frameCost)
+    waterTime+=dt
+    updateBoats(s,waterTime,camera)
+    updateLake(camera,p,waterTime,frameCost)
     if(inside)mirror.update(a,h,tilt,roll)
     capture(a,h,hood,frameCost)
     finishFrame(a,dt,hood,frameCost)

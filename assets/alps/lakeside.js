@@ -1,3 +1,4 @@
+import {surfaceAt} from './waves.js'
 import * as T from './three.module.min.js'
 
 const {sin,cos,PI,abs}=Math
@@ -185,14 +186,20 @@ export function lakeside(scene,point,heading){
     root.add(hull)
     groups[groups.length-1].hull=hull
   }
-  return function update(s,time){
+  const center=new T.Vector3(),wave=new T.Vector3()
+  return function update(s,time,camera){
     for(const {root,s:station,range,hull} of groups){
       root.visible=station-s<range&&station-s>-70
       if(!root.visible)continue
-      const phase=time*1.61+station
-      hull.position.y=.048*sin(phase)+.019*cos(phase*1.69)
-      hull.rotation.x=.031*sin(phase*.83)
-      hull.rotation.z=.012*cos(phase*1.25)
+      center.copy(hull.position).applyQuaternion(root.quaternion).add(root.position)
+      surfaceAt(center.x,center.z,time,wave)
+      center.y=level
+      wave.multiplyScalar(1-T.MathUtils.smoothstep(center.distanceTo(camera.position),38,122))
+      const angle=root.rotation.y+hull.rotation.y
+      hull.position.y=wave.y
+      hull.rotation.order='YXZ'
+      hull.rotation.x=-.63*(wave.x*sin(angle)+wave.z*cos(angle))
+      hull.rotation.z=.7*(wave.x*cos(angle)-wave.z*sin(angle))
     }
   }
 }
