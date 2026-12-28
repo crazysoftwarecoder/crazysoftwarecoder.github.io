@@ -5,6 +5,11 @@ export function wardrobe([body,head,hair]){
   body.onBeforeCompile=shader=>{
     shader.vertexShader='varying vec3 bindPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
+      // Recess the lower edge of each leg opening before the hip bones rotate.
+      float across=(abs(position.x)-.091)/.094;
+      float hem=.783+.045*across*across;
+      float crease=smoothstep(.038,.117,position.z)*(1.-smoothstep(.14,.195,abs(position.x)));
+      transformed.z-=.009*crease*exp(-pow(abs(position.y-hem)/.025,2.));
       bindPoint=position;
       // Shape the center-back seam before the pose and stride morphs.
       float gather=smoothstep(.105,.175,position.z)*smoothstep(.8,.865,position.y)
@@ -36,7 +41,15 @@ export function wardrobe([body,head,hair]){
         c*=vec3(.68,.54,.4);
       }else if(y<.955){
         float seam=.786+.125*smoothstep(.022,.181,x)-.04*smoothstep(.02,.113,bindPoint.z);
-        c=mix(skin*(.98+.045*grain),white,smoothstep(seam-.002,seam+.002,y));
+        float rear=smoothstep(.015,.094,bindPoint.z);
+        float across=(x-.091)/.094;
+        float hem=.783+.045*across*across;
+        seam=mix(seam,hem,rear);
+        float edge=y-seam;
+        float crease=rear*(1.-smoothstep(.135,.19,x));
+        float shade=exp(-abs(edge+.003)*95.)*crease;
+        c=mix(skin*(.98+.045*grain),white,smoothstep(-.002,.002,edge));
+        c*=1.-.45*shade;
       }else if(x<.209){
         float fabric=1.-smoothstep(.065,.174,c.r-c.b);
         // Keep the scoop edge continuous across the overlapping neckline meshes.
@@ -52,7 +65,7 @@ export function wardrobe([body,head,hair]){
         c=mix(c,white,fabric);
       }
       if(bindPoint.z>.07 && y>.77 && y<1.02){
-        float back=smoothstep(.07,.14,bindPoint.z)*smoothstep(.77,.83,y)
+        float back=smoothstep(.07,.14,bindPoint.z)*smoothstep(.84,.895,y)
           *(1.-smoothstep(.925,1.02,y));
         float width=clamp(abs(dFdx(bindPoint.x))*.62,.0035,.008);
         float stitch=1.-smoothstep(.001,.001+width,x);
