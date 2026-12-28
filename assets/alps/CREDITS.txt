@@ -26,3 +26,9 @@ https://freemusicarchive.org/music/pat102/electronic-trance/free-2/
 Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International
 https://creativecommons.org/licenses/by-nc-nd/4.0/
 Original recording unchanged. Player-selected radio playback.
+
+Character movement
+Driver and passenger walk cycles adapted from m_walk_neutral and f_walk_neutral
+in Microsoft Rocketbox, copyright (c) 2020 Microsoft, MIT license.
+https://github.com/microsoft/Microsoft-Rocketbox
+See rocketbox-license.txt for the license.

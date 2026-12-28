@@ -613,7 +613,7 @@ export function buildM4(scene,map,sky,people,point){
     const pose=boarding(body,side,people[i])
     return (progress,a,hood)=>{
       const t=a.wreck!=null?T.MathUtils.clamp(1-(a.wreck-.9-i*.27)/2.64,0,1):
-        progress<0?progress:T.MathUtils.clamp((progress-i*.044)/.956,0,1)
+        progress<0?progress:T.MathUtils.clamp((progress-i*.082)/(i?.918:.946),0,1)
       hinge.rotation.y=side*pose(t,a,hood)
     }
   })

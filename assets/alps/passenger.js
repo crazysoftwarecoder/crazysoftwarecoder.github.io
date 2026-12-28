@@ -1,7 +1,7 @@
 // Adapted Microsoft Rocketbox, Male_Adult_07 and Female_Party_01.
 // https://github.com/microsoft/Microsoft-Rocketbox (see rocketbox-license.txt)
 // Blender world-space bind positions and UVs are stored in ten-thousandths.
-// Facial and finger weights are folded into head and wrist for mobile.
+// Five sparse local deformations retain the face and grip controls.
 import * as T from './three.module.min.js'
 
 async function model(loader,name){
@@ -32,6 +32,17 @@ async function model(loader,name){
   let offset=0
   indices.forEach((a,i)=>{geo.addGroup(offset,a.length,i);offset+=a.length})
   geo.computeVertexNormals()
+  if(data.expressions){
+    geo.morphTargetsRelative=true
+    geo.morphAttributes.position=data.expressions.map(deltas=>{
+      const offsets=new Float32Array(pos.length)
+      for(let j=0;j<deltas.length;j+=4){
+        const base=3*deltas[j]
+        for(let axis=0;axis<3;axis++)offsets[base+axis]+=deltas[j+1+axis]*.0001
+      }
+      return new T.BufferAttribute(offsets,3)
+    })
+  }
   const mesh=new T.SkinnedMesh(geo,materials)
   mesh.frustumCulled=false
   mesh.normalizeSkinWeights()
