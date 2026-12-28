@@ -1,5 +1,5 @@
 section{background:#081018;isolation:isolate;padding:6vw;overflow:hidden}
-section:not(.overlay)::before,section:not(.overlay)::after{content:'';position:absolute;inset:0;z-index:-2;background:url(welt.webp) 62% center/cover no-repeat;animation:reveal 14s cubic-bezier(.1,.55,.35,1) both}
+section:not(.overlay)::before,section:not(.overlay)::after{content:'';position:absolute;inset:0;z-index:-2;background:url(welt-delivery.webp) center 16%/cover no-repeat;animation:reveal 14s cubic-bezier(.1,.55,.35,1) both}
 section:not(.overlay)::after{z-index:-1;background:linear-gradient(90deg,#050d13db,transparent 53%),linear-gradient(#060a1159,transparent 24%,transparent 72%,#07101ab8);animation:none}
 @keyframes reveal{from{transform:scale(1.065)}to{transform:scale(1)}}
 section a,#course{top:max(5.5vh,env(safe-area-inset-top));font-size:10px;line-height:28px;text-shadow:0 2px 4px #0009}
@@ -52,10 +52,14 @@ header button:before{content:'';width:22px;height:22px;display:block;background:
  section p{font-size:13px}
  section:not(.overlay){padding-top:14vh}
 }
+@media(orientation:landscape){
+ section:not(.overlay) h1{font-size:min(6vw,13vh)}
+}
 @media(orientation:portrait){
+ section:not(.overlay) a:not(.credits){top:auto;bottom:max(3vh,env(safe-area-inset-bottom))}
  section:not(.overlay){justify-content:flex-end;padding:7vw 7vw max(8vh,env(safe-area-inset-bottom))}
- section:not(.overlay)::before{background-position:76% 0;background-size:auto 55%}
- section:not(.overlay)::after{background:linear-gradient(#0308127d,transparent 17%,transparent 35%,#081018 55%)}
+ section:not(.overlay)::before{background-position:81% max(0px,55vh - 84vw);background-size:auto min(55vh,84vw)}
+ section:not(.overlay)::after{background:linear-gradient(#081018 max(0px,55vh - 84vw),transparent max(5vh,55vh - 75vw),transparent 41vh,#081018 55vh)}
  section h1{font-size:min(17vw,11vh);margin:2.3vh 0}
  section p{margin-bottom:3.5vh}
  #course,#hint{display:none}
@@ -72,6 +76,7 @@ section.overlay.arrival{
 .arrival p{max-width:39vw;text-shadow:0 1px 5px #000}
 @keyframes finish{from{opacity:0}to{opacity:1}}
 @media(orientation:portrait){
+ section:not(.overlay) a:not(.credits){top:auto;bottom:max(3vh,env(safe-area-inset-bottom))}
   section.overlay.arrival{background:linear-gradient(transparent 40%,#071119d9 68%);padding-bottom:max(6vh,env(safe-area-inset-bottom))}
   .arrival h1{font-size:11.4vw;margin:2vh 0}
   .arrival p{max-width:85vw;font-size:13px;margin-bottom:2vh}
@@ -95,6 +100,7 @@ section.overlay.arrival{
 #steering::-moz-range-thumb{width:44px;height:55px;border:0;border-radius:16px;background:#ffca71}
 #steering:active{border-color:#ffca71}
 @media(orientation:portrait){#steering{width:min(48vw,calc(100% - 154px))}}
+ section:not(.overlay) a:not(.credits){top:auto;bottom:max(3vh,env(safe-area-inset-bottom))}
 @media(max-height:440px) and (max-width:670px){#steering{width:29vw}}
 aside button{padding:0}
 #music{font:700 20px/1 Arial;letter-spacing:0}
@@ -107,4 +113,13 @@ aside button{padding:0}
 .wrecked small{color:#ffab78}
 .wrecked #go{background:#ffb573}
 @media(orientation:portrait){section.overlay.wrecked{justify-content:flex-end}}
+ section:not(.overlay) a:not(.credits){top:auto;bottom:max(3vh,env(safe-area-inset-bottom))}
 section h1 span{display:block;font-size:.42em;letter-spacing:-.055em;margin-top:.33em;white-space:nowrap}
+@media(orientation:landscape) and (max-aspect-ratio:16/9){
+ section:not(.overlay)::before{background-position:center;background-size:100% auto}
+ section:not(.overlay)::after{background:linear-gradient(90deg,#050d13db,transparent 53%),linear-gradient(#081018 calc(50% - 28vw),transparent calc(50% - 21vw),transparent calc(50% + 21vw),#081018 calc(50% + 28vw))}
+}
+
+@media(max-aspect-ratio:1/2){
+ section:not(.overlay) a:not(.credits){top:max(4vh,env(safe-area-inset-top));bottom:auto}
+}
