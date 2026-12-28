@@ -1,3 +1,4 @@
+import {flowingHair} from './hair.js'
 import * as walks from './walk.js'
 import * as T from './three.module.min.js'
 
@@ -16,6 +17,7 @@ export function boarding(body,side,{mesh,rest,joint}){
   body.add(rig)
   rig.add(mesh)
   const head=joint[5],pelvis=joint[0],trunk=joint[3]
+  const hair=female?flowingHair(head):null
   const rotation=new T.Quaternion()
   const legLength=rest[9].distanceTo(rest[10])+rest[10].distanceTo(rest[11])
   const reachLimit=rest[6].distanceTo(rest[7])+rest[7].distanceTo(rest[8])
@@ -234,7 +236,7 @@ export function boarding(body,side,{mesh,rest,joint}){
       const release=.55*gait+.29*stepOut+.55*react
       face[3]=clamp(release+(female?.29*seatedWeight:0),0,1)
       face[4]=clamp(release+(female?.4*seatedWeight:0),0,1)
-      if(female&&face.length>=8){
+      if(hair){
         // Airflow lifts the ends above the seat. The roots stay fixed,
         // with a lagging sideways sweep as the car turns or slows down.
         const speed=Math.hypot(a.v,a.side)
@@ -244,9 +246,8 @@ export function boarding(body,side,{mesh,rest,joint}){
           windPhase+=dt*(2.2+speed*.16)
         }else if(!dt&&mode==='drive')pressure=target
         if(mode==='enter')pressure=0
-        face[5]=Math.sqrt(pressure)
-        face[6]=pressure*(.47*sin(windPhase)+.19*sin(windPhase*1.71)-clamp(.025*a.ay+.036*a.side,-.47,.47))+.09*gait*sin(phase)
-        face[7]=pressure*(.57*sin(windPhase*1.37-.81)+.24*sin(windPhase*2.41))
+        const drift=pressure*(.059*sin(windPhase)+.028*sin(windPhase*1.71)-clamp(.004*a.ay+.006*a.side,-.078,.078))
+        hair(Math.sqrt(pressure),windPhase,drift+.013*gait*sin(phase))
       }
     }
     const stand=a.wreck==null?0:1-ease(t,.35,.69)
