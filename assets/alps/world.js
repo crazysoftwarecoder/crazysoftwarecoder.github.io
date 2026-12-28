@@ -1,3 +1,5 @@
+import {cloudVolume,mistGLSL} from './clouds.js'
+import {wetPass} from './wet.js'
 import {occupants} from './passenger.js'
 import {motorists} from './motorists.js'
 import {flight} from "./flight.js"
@@ -55,8 +57,10 @@ export async function world(canvas){
   }),occupants(loader)])
   for(const texture of [lake,arrival,peaks])texture.wrapS=texture.wrapT=T.ClampToEdgeWrapping
   const noon=new T.Color(0xffedce),late=new T.Color(0xffc58e)
+  const mobile=matchMedia("(pointer: coarse)").matches
   const skyline=new T.ShaderMaterial({
-    uniforms:{lake:{value:lake},peaks:{value:peaks},framing:{value:new T.Vector4()}},
+    defines:{STEPS:mobile?5:9},
+    uniforms:{vapour:{value:cloudVolume()},seconds:{value:0},dusk:{value:0},lake:{value:lake},peaks:{value:peaks},framing:{value:new T.Vector4()}},
     vertexShader:`
       varying vec3 sight;
       void main(){
@@ -67,6 +71,7 @@ export async function world(canvas){
       varying vec3 sight;
       uniform sampler2D lake,peaks;
       ${horizonGLSL}
+      ${mistGLSL}
       void main(){
         vec2 uv=horizonUV(sight);
         vec3 summer=texture2D(lake,uv).rgb;
@@ -76,6 +81,7 @@ export async function world(canvas){
         vec3 zenith=mix(vec3(.21,.33,.49),vec3(.065,.23,.49),smoothstep(.335,.408,framing.x));
         zenith=mix(zenith,vec3(.08,.24,.49),framing.w);
         gl_FragColor=vec4(mix(mix(summer,winter,framing.w),zenith,smoothstep(.911,1.,level)),1.);
+        gl_FragColor.rgb=mountainClouds(gl_FragColor.rgb,uv,framing.w);
         #include <colorspace_fragment>
       }`,depthTest:false,depthWrite:false
   })
@@ -93,7 +99,6 @@ export async function world(canvas){
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFSoftShadowMap
   sun.castShadow=true
-  const mobile=matchMedia("(pointer: coarse)").matches
   const shadowSize=mobile?1024:2048
   sun.shadow.mapSize.set(shadowSize,shadowSize)
   Object.assign(sun.shadow.camera,{left:-35,right:35,top:35,bottom:-35,near:1,far:155})
@@ -135,6 +140,7 @@ export async function world(canvas){
         roughnessFactor=mix(roughnessFactor,.44+.09*tracks,damp);
       `)
   }
+  const updateWet=wetPass(renderer,scene,chassis,camera,tar,mobile,backdrop,point)
   // Let local terrain height and surface grain expose grass through the snowline.
   // The edge vertices are shared geometrically with the gravel, even on banks.
   const snowline=meadow.clone()
@@ -449,6 +455,7 @@ export async function world(canvas){
       const mesh=new T.InstancedMesh(geo,material,mats.length)
       mats.forEach((m,i)=>mesh.setMatrixAt(i,m))
       mesh.castShadow=mesh.receiveShadow=true
+      if(material===frost||material===wood)mesh.layers.enable(3)
       if(material.windDepth)mesh.customDepthMaterial=material.windDepth
       root.add(mesh)
     }
@@ -525,8 +532,8 @@ export async function world(canvas){
     car(a,p,h,tilt,roll,hood)
     const inside=hood===2
     const body=chassis.children[0]
-    if(inside&&!cabin)cabin=interior(body,mirror.texture)
-    cabin?.(a,dt,inside)
+    if(!cabin)cabin=interior(body,mirror.texture)
+    cabin(a,dt,inside)
     for(const {start,root} of chunks){
       root.visible=start<s+(mobile?300:390)&&start+80>s-24
       if(root.visible)for(const mesh of root.children){
@@ -648,10 +655,13 @@ export async function world(canvas){
     fly(a)
     updatePass(a,camera)
     waterTime+=dt
+    skyline.uniforms.seconds.value=waterTime
+    skyline.uniforms.dusk.value=evening
     updateBoats(s,waterTime,camera)
     updateLake(camera,p,waterTime,frameCost)
     if(inside)mirror.update(a,h,tilt,roll)
     capture(a,h,hood,frameCost)
+    updateWet(s,snow(s))
     finishFrame(a,dt,hood,frameCost)
   }
   return render

@@ -138,6 +138,61 @@ function reeds(){
   return bake()
 }
 
+// A moored, three-deck motor yacht. Build the flared hull from transverse
+// sections so the waterline, glazing and railings follow the same sheer.
+function flagship(){
+  const {box,rod,face,bake}=model()
+  const hull=0x203245,glass=0x183445,white=0xf8f5e8,steel=0xb4c0c6,teak=0xb2855c
+  const edge=(t,y,side)=>{
+    const beam=4.72*(1-.17*(1-t)**8-.992*t**4)
+    return [-18+36*t+(y-2)*.42*t, y+.92*t**5,side*beam*(.9+.032*y)]
+  }
+  const levels=[[-1.65,hull],[.21,white],[.34,hull],[2.93,steel],[3.08,white],[3.62,teak]]
+  for(const side of [-1,1]){
+    for(let i=0;i<32;i++){
+      const a=i/32,b=(i+1)/32
+      for(let j=0;j<levels.length-1;j++){
+        const [low,c]=levels[j],high=levels[j+1][0]
+        face(edge(a,low,side),edge(b,low,side),edge(b,high,side),edge(a,high,side),c)
+      }
+      face(edge(a,3.62,side),edge(b,3.62,side),edge(b,3.62,0),edge(a,3.62,0),teak)
+      if(i%2===0)rod(edge(a,3.62,side),edge(a,4.39,side),.036,steel)
+      rod(edge(a,4.39,side),edge(b,4.39,side),.036,steel)
+      if(i>3&&i<26&&i%4!==0){
+        const port=(u,h)=>edge(u,h,side*1.009)
+        face(port(a,1.68),port(b-.004,1.68),port(b-.004,2.24),port(a,2.24),0x090f18)
+      }
+    }
+    for(let j=0;j<2;j++){
+      const x=-13+j*3.7,y=3.62+j*2.49,w=side*(3.85-j*.7),nose=9.5-j*4.3
+      face([x,y,w],[nose,y,w],[nose-1.92,y+2.36,w*.88],[x+1.38,y+2.36,w*.88],glass)
+      face([x,y,w],[x+1.37,y+2.37,w*.89],[x+2.4,y+2.37,w*.89],[x+1,y,w],white)
+      for(let k=x+3;k<nose-1;k+=2.18)rod([k,y,w],[k-.68,y+2.34,w*.89],.052,steel)
+      if(side===1){
+        face([nose,y,-w],[nose,y,w],[nose-1.92,y+2.36,w*.88],[nose-1.92,y+2.36,-w*.88],glass)
+        box((x+nose)/2-2.32,y+2.34,0,nose-x+2.66,.36,2*w+.43,white)
+        box((x+nose)/2,y+.26,0,nose-x+.36,.53,2*w+.14,white)
+      }
+      for(let k=0;k<4;k++)rod([x-k,y,w],[x-k,y+.85,w],.046,steel)
+      rod([x-3,y+.85,w],[x,y+.85,w],.048,steel)
+    }
+    rod([-4,8.5,side*2.8],[-2,10.8,side*2.11],.24,white)
+    rod([1,8.5,side*2.5],[.2,10.8,side*2.05],.13,white)
+    rod([-1,10.8,side*1.38],[-1,11.71,side*1.38],.56,white)
+    rod([-2.2,10.8,side*1.9],[-2.4,12.84,side*1.9],.045,steel)
+    box(10.8,4,side*1.6,2.3,.4,1.5,white)
+  }
+  box(-17.94,1.28,0,.21,4.69,6.99,hull)
+  for(let j=0;j<9;j++)box(-20.3+j*.3,.44+j*.37,0,.68,.36,5.8,j%2?white:teak)
+  box(-20.28,.36,0,2.61,.26,7,teak)
+  box(-1.3,10.72,0,7.2,.29,4.84,white)
+  rod([-.8,10.7,0],[.1,14.3,0],.115,steel)
+  box(-.14,13.31,0,2.75,.18,.28,white)
+  rod([-17,6,0],[-17.6,8.34,0],.059,white)
+  for(let i=0;i<3;i++)box(-18.56,8.16-i*.32,0,1.92,.324,.045,[0x16151b,0xbb192a,0xffba1a][i])
+  return bake()
+}
+
 export function lakeside(scene,point,heading){
   const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
   const dock=pier(),rowboat=boat(false),grass=reeds()
@@ -176,6 +231,11 @@ export function lakeside(scene,point,heading){
     }
     root.add(clumps)
   }
+  const mooring=place(4116,35,440)
+  const yacht=new T.Mesh(flagship(),material)
+  yacht.rotation.y=-.49
+  mooring.add(yacht)
+  groups[groups.length-1].hull=yacht
   const fleet=[[115,62],[189,97],[325,62],[527,117],[623,80],
     [3720,68],[3850,97],[4010,75],[4152,69],[4270,85]]
   for(const [i,[s,x]] of fleet.entries()){
@@ -195,6 +255,7 @@ export function lakeside(scene,point,heading){
       surfaceAt(center.x,center.z,time,wave)
       center.y=level
       wave.multiplyScalar(1-T.MathUtils.smoothstep(center.distanceTo(camera.position),38,122))
+      if(hull===yacht)wave.multiplyScalar(.16)
       const angle=root.rotation.y+hull.rotation.y
       hull.position.y=wave.y
       hull.rotation.order='YXZ'

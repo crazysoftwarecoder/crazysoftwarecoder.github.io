@@ -299,7 +299,7 @@ function frame(now){
         a.damage[zone]=Math.min(1,a.damage[zone]+severity)
         a.damageTotal+=severity
         impactLabel=(vehicle?'Traffic':'Rail')+' · '+zone+(severity>.48?' dent':' scrape')
-        audio?.impact(force)
+        audio?.impact(severity)
         hits++
         penalty+=force>4?5:3
         lastHit=a.time
@@ -311,7 +311,7 @@ function frame(now){
       }
       remainder-=1/120
     }
-    audio?.update(a,dt,hood)
+    audio?.update(a,dt,hood,input)
     render(a,dt,hood)
     updateTour(a,input)
     $('#meter').style.width=100*a.s/lengthM+'%'

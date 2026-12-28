@@ -109,6 +109,7 @@ export function createSound(context){
     volume()
   }
   function blow(){
+    cancelRelease()
     if(muted||paused)return
     for(const layer of [exhaust,induction,skid,road,wind,scrub,shoulder])set(layer.amp.gain,0,.058)
     transient(71,8,1.61,.72,.18)
@@ -134,13 +135,45 @@ export function createSound(context){
     sample.start(t,Math.random())
     sample.stop(t+seconds+.01)
   }
-  function impact(strength){
+  // Synthesize buckling panels once. Short impulses excite several
+  // inharmonic modes as the sheet folds, followed by loose fragments.
+  const metal=[.21,.47,.85].map((duration,tier)=>{
+    const clip=buffer(duration),pcm=clip.getChannelData(0)
+    for(let n=0;n<6+10*tier;n++){
+      const u=n/(6+10*tier)
+      const start=Math.floor(duration*.78*u**1.46*sampleRate)
+      const decay=.018+.029*(1+noise())+.021*tier
+      const pitch=(.92+.37*noise())*(1-.39*u)
+      const gain=(1-u*.69)*(.76+.23*noise())
+      let low=0,phase=0
+      for(let j=0;j<Math.min(pcm.length-start,decay*6*sampleRate);j++){
+        const time=j/sampleRate,white=noise()
+        low+=.19*(white-low)
+        phase+=pi2*pitch*(1+.21*Math.exp(-time*81)+.11*low)/sampleRate
+        const ring=.32*Math.sin(phase*168)+.22*Math.sin(phase*303)+.19*Math.sin(phase*547)+.09*Math.sin(phase*1123)
+        const fracture=(white-low)*(.26+.53*Math.exp(-time*163))
+        pcm[start+j]+=gain*Math.exp(-time/decay)*(1-Math.exp(-time*2300))*(ring+low*1.4+fracture)
+      }
+    }
+    for(let i=0;i<pcm.length;i++)pcm[i]=Math.tanh(pcm[i]*1.47)
+    return clip
+  })
+  function impact(severity){
     if(muted||paused||ctx.currentTime-lastHit<.18)return
     lastHit=ctx.currentTime
-    const level=Math.min(1,.18+Math.abs(strength)*.13)
-    transient(97,3.2*level,.4,.74)
-    transient(688,.68*level,.22,1.2)
-    transient(2230,.17*level,.16,1.5)
+    const level=clamp(severity),tier=level<.28?0:level<.62?1:2
+    const crush=ctx.createBufferSource()
+    crush.buffer=metal[tier]
+    crush.playbackRate.value=1.13-.24*level+.065*noise()
+    crush.connect(filter('lowpass',1200+2300*level,.62)).connect(gain(.14+level*1.22)).connect(bus)
+    crush.start(lastHit)
+    transient(91,4.4*level,.23+.39*level,.72)
+    transient(812,.84*level,.16+.1*level,1.38)
+    if(tier>0)transient(194,.97*level,.39,1.1,.105)
+    if(tier===2){
+      transient(63,2.6*level,.53,.97,.176)
+      for(let i=0;i<6;i++)transient(1600+noise()*910,.42/(1+i*.34),.18,4,.25+.084*i+.023*noise())
+    }
   }
   const clamp=x=>Math.max(0,Math.min(1,x))
   // Lift-off: a pulse of escaping air followed by slower, weaker surges.
@@ -160,19 +193,27 @@ export function createSound(context){
     }
     return clip
   })
+  let pending=0,expires=0,lastSpeed=0,releaseGate
+  function cancelRelease(){
+    pending=0
+    if(releaseGate)set(releaseGate.gain,0,.008)
+    releaseGate=null
+  }
   const overrun=gain(1)
-  overrun.connect(filter('lowpass',560,.58)).connect(bus)
+  overrun.connect(filter('lowpass',790,.64)).connect(bus)
   function release(pressure,cabin){
     const start=ctx.currentTime
-    const power=(.54+.46*pressure)*(cabin?.72:1)
+    const power=(.54+.46*pressure)*(cabin?.86:1)
+    releaseGate=gain(1)
+    releaseGate.connect(overrun)
     const hiss=ctx.createBufferSource(),tone=filter('lowpass',920,.53),env=gain(0)
     hiss.buffer=air
-    hiss.connect(tone).connect(env).connect(bus)
+    hiss.connect(tone).connect(env).connect(releaseGate)
     tone.frequency.setValueAtTime(690+pressure*420,start)
     tone.frequency.exponentialRampToValueAtTime(285,start+.39)
     for(const [offset,strength] of [[0,1],[.084,.57],[.191,.28]]){
       const t=start+offset
-      env.gain.linearRampToValueAtTime(.31*power*strength,t+.015)
+      env.gain.linearRampToValueAtTime(.58*power*strength,t+.015)
       env.gain.exponentialRampToValueAtTime(.006,t+.08+offset*.2)
     }
     hiss.start(start,.5+.4*noise())
@@ -183,11 +224,11 @@ export function createSound(context){
       pop.buffer=pops[i]
       pop.playbackRate.value=.86+.17*pressure+.073*noise()
       const level=[.62,.36,.48,.26,.17][i]*power
-      pop.connect(gain(level)).connect(overrun)
+      pop.connect(gain(level*2.18)).connect(releaseGate)
       pop.start(start+[.026,.078,.158,.239,.365][i]+.013*noise())
     }
   }
-  function update(a,dt,hood){
+  function update(a,dt,hood,input){
     if(paused)return
     const shift=!!a.shift
     const load=a.gas*(shift?.23:1)
@@ -195,13 +236,22 @@ export function createSound(context){
     const rev=clamp(a.rpm/7300)
     const rate=a.rpm/3200
     const tau=Math.min(.048,Math.max(.018,dt*.85))
+    const pedal=Number(input?.gas??a.gas)
+    const braking=input?.brake||input?.hand||a.brake>.025||a.lock>.025
+    if(braking||muted||pedal>.12||ctx.currentTime>expires)pending=0
+    if(braking||muted||pedal>.27)cancelRelease()
     if(!muted){
       if(lastGear!==undefined&&lastGear!==a.gear){
         transient(144,1.32,.19)
         transient(730,.32,.13)
       }
-      if(lastGas>.52&&a.gas<=.52&&boost>.25&&a.v>7&&rev>.37&&ctx.currentTime-lastLift>.55){
-        release(boost,hood===2)
+      if(!braking&&lastGas>.12&&pedal<=.12&&boost>.18&&a.v>7&&rev>.29&&ctx.currentTime-lastLift>.55){
+        pending=boost
+        expires=ctx.currentTime+.46
+      }
+      if(pending&&a.v<lastSpeed){
+        release(pending,hood===2)
+        pending=0
         lastLift=ctx.currentTime
         boost=0
       }
@@ -209,7 +259,8 @@ export function createSound(context){
     boost+=(a.gas*clamp((rev-.2)*1.75)-boost)*(1-Math.exp(-dt*6))
     set(overrun.gain,1-clamp((a.gas-.52)*2),.018)
     lastGear=a.gear
-    lastGas=a.gas
+    lastGas=pedal
+    lastSpeed=a.v
     set(exhaust.source.playbackRate,rate,tau)
     set(induction.source.playbackRate,rate,tau)
     set(exhaust.eq.frequency,410+rev*510+load*870)
@@ -228,5 +279,5 @@ export function createSound(context){
     set(shoulder.source.playbackRate,.75+speed*.65)
   }
   resume()
-  return {update,impact,shutter,blow,resume,pause(){paused=true;lastGas=boost=0;volume()},mute(value){muted=value;volume()}}
+  return {update,impact,shutter,blow,resume,pause(){paused=true;cancelRelease();lastGas=boost=0;volume()},mute(value){muted=value;volume()}}
 }

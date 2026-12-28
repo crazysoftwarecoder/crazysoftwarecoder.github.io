@@ -89,7 +89,7 @@ export function cluster(){
     label(kmh,423,192,154,white,'center',600)
     label('km/h',423,283,32,silver)
     trace([[590,130],[563,269]],'#425462',3)
-    label('D'+(a.gear+1),673,195,86,tint,'center',600,true)
+    label(a.boarding!=null||a.wreck!=null||!a.time?'P':'D'+(a.gear+1),673,195,86,tint,'center',600,true)
     label(a.lock>.15?'BRAKE':'SPORT',673,267,29,red)
     label('1/min × 1000',811,351,21,silver)
     label((a.s/1000).toFixed(2)+' km',204,351,25,silver)

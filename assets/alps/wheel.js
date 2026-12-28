@@ -79,7 +79,7 @@ export function steeringWheel(){
     const shape=18+1.8*c*c+2.6*thumb
     const center=184-shape
     const r=center+(shape+extra)*cos(b)
-    return [r*c,r*s+Math.max(0,-s-.85)**2*362,(shape+extra)*sin(b)+thumb*4+2*c*c]
+    return [r*c,r*s+Math.max(0,-s-.85)**2*655,(shape+extra)*sin(b)+thumb*4+2*c*c]
   }
   const vertices=[],uv=[],indices=[]
   const segments=160,steps=20
@@ -122,6 +122,8 @@ export function steeringWheel(){
   rim.setIndex(smooth)
   add(rim,leather)
   add(gloves,grip)
+  // Red leather index band, wrapped around the crown.
+  add(new T.CylinderGeometry(18.45,18.45,15,32).rotateZ(PI/2),red,0,166,0)
   const arc=(b)=>Array.from({length:104},(_,i)=>rimPoint(i*2*PI/104,b,.2))
   cord(black,arc(2.52),.82,true)
   const threads=[material(0x3d9ee5),material(0x30438e),material(0xd32b36)]

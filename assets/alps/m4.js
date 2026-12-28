@@ -463,12 +463,6 @@ export function buildM4(scene,map,sky,people,point){
   cockpit.add(windshield)
   line(cockpit,trim,.032,surround())
   line(cockpit,rubber,.008,surround(.033))
-  const outerCabin=group(body)
-  body.userData.exterior=outerCabin
-  mesh(outerCabin,new T.TorusGeometry(.176,.019,7,38),trim,-.4,1.006,-.239).rotation.x=-.24
-  box(outerCabin,trim,0,.893,-.451,1.492,.153,.467)
-  box(outerCabin,trim,0,.985,-.486,.351,.161,.051)
-  line(outerCabin,chrome,.004,[[-.173,1.057,-.452],[0,1.058,-.452],[.173,1.057,-.452]])
   box(cockpit,trim,0,1.302,-.408,.23,.082,.045)
   line(cockpit,trim,.018,[[0,1.332,-.408],[0,1.414,-.38]])
   // Rear fascia and diffuser
@@ -594,9 +588,9 @@ export function buildM4(scene,map,sky,people,point){
       mesh(parent,geo,material,0,0,0)
     }
   }
-  body.remove(cockpit,brake,outerCabin)
-  for(const node of [body,cockpit,brake,outerCabin,...wheels.map(w=>w.wheel)])batch(node)
-  body.add(cockpit,brake,outerCabin)
+  body.remove(cockpit,brake)
+  for(const node of [body,cockpit,brake,...wheels.map(w=>w.wheel)])batch(node)
+  body.add(cockpit,brake)
   const wreck=wreckEffects(frame,wheels)
   const wear=bodyDamage([paint,lacquer,enamel])
   wear.register(body)
@@ -633,7 +627,6 @@ export function buildM4(scene,map,sky,people,point){
     frame.rotation.set(grade,-h,bank,'YXZ')
     frame.quaternion.multiply(yaw.setFromAxisAngle(roadNormal,-a.angle))
     cockpit.visible=!hood
-    outerCabin.visible=hood!==2
     const dt=Math.min(.1,Math.max(0,a.time-prevTime))
     if(a.time<prevTime)Object.assign(spring,{pitch:0,roll:0,vPitch:0,vRoll:0})
     prevTime=a.time

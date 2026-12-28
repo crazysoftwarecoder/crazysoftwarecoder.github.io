@@ -186,7 +186,7 @@ export function boarding(body,side,{mesh,rest,joint}){
   const prints=limbs.map(({sign})=>Array.from({length:strides+4},(_,i)=>plant(i-1,sign)))
   // Elbow poles can pass through the shoulder-to-wrist axis when reaching
   // up. Bound the twist rate there, resetting on cuts, skips and replays.
-  let previous=null,scene=''
+  let previous=null,scene='',pressure=0,windPhase=0
   const last=joint.map(()=>new T.Quaternion())
   return function update(progress,a,hood){
     const mode=a.wreck!=null?'exit':a.boarding!=null?'enter':'drive'
@@ -229,12 +229,25 @@ export function boarding(body,side,{mesh,rest,joint}){
       const blink=ease(cycle,0,.061)-ease(cycle,.069,.182)
       const flinch=mode==='exit'?ease(now,.16,.23)-ease(now,.28,.46):0
       face[0]=Math.max(blink,flinch)
-      face[1]=pose*(.61+.32*change)+seatedWeight*(mode==='exit'?0:.13)
+      face[1]=pose*(1.15+.22*change)+seatedWeight*(mode==='exit'?0:.13)
       face[2]=mode==='exit'?(.56*ease(now,.21,.54)+.39*react)*(1-.36*glance):0
       const release=.55*gait+.29*stepOut+.55*react
       face[3]=clamp(release+(female?.29*seatedWeight:0),0,1)
       face[4]=clamp(release+(female?.4*seatedWeight:0),0,1)
-      if(female&&face.length>5)face[5]=clamp(a.v/30,0,1)*(.74+.13*sin(clock*6)+.08*sin(clock*11.7))+.12*gait
+      if(female&&face.length>=8){
+        // Airflow lifts the ends above the seat. The roots stay fixed,
+        // with a lagging sideways sweep as the car turns or slows down.
+        const speed=Math.hypot(a.v,a.side)
+        const target=1-Math.exp(-speed*speed/374)
+        if(dt>0&&dt<.25){
+          pressure+=(target-pressure)*(1-Math.exp(-dt*(target>pressure?5:3)))
+          windPhase+=dt*(2.2+speed*.16)
+        }else if(!dt&&mode==='drive')pressure=target
+        if(mode==='enter')pressure=0
+        face[5]=Math.sqrt(pressure)
+        face[6]=pressure*(.47*sin(windPhase)+.19*sin(windPhase*1.71)-clamp(.025*a.ay+.036*a.side,-.47,.47))+.09*gait*sin(phase)
+        face[7]=pressure*(.57*sin(windPhase*1.37-.81)+.24*sin(windPhase*2.41))
+      }
     }
     const stand=a.wreck==null?0:1-ease(t,.35,.69)
     rig.quaternion.copy(body.quaternion).invert().slerp(new T.Quaternion(),1-stand)
