@@ -9,7 +9,7 @@ export function flowingHair(head){
   const {sin,cos,PI}=Math
   const segments=22
   for(let lock=0;lock<65;lock++){
-    const angle=(lock/64-.5)*4.82+.08
+    const angle=(lock/64-.5)*4.62+.05
     const phase=random()*PI*2
     const length=.285+random()*.099-.034*sin(angle)
     const tone=random()
@@ -17,19 +17,19 @@ export function flowingHair(head){
     for(let j=0;j<9;j++){
       const a=angle+(random()-.5)*.14
       const side=sin(a),back=cos(a)
-      const radius=.092+random()*.016
-      const depth=radius+.023
+      const radius=.087+random()*.012
+      const depth=radius+.025
       const wave=phase+.22*random()
       const len=length*(.76+.29*random())
       const flyaway=j===8||loose
-      const width=flyaway?.00065:j<2?.0032:.0016
-      const sway=flyaway?.017:.011
+      const width=flyaway?.00052:j<2?.00255:.00125
+      const sway=flyaway?.014:.009
       const tint=new T.Color(0x653820).lerp(new T.Color(0xffd697),.12+.4*tone+.47*random())
       for(let k=0;k<=segments;k++){
         const t=k/segments,root=Math.min(1,t*4)
         const r=.10+.90*Math.sin(Math.min(1,t*7)*PI/2)
-        const x=side*radius*r+t*(side*.028-.014)+root*sway*sin(wave+t*10)
-        const y=.241-.107*root**1.85-len*t
+        const x=side*radius*r+t*(side*.021-.01)+root*sway*sin(wave+t*10)
+        const y=.235-.101*root**1.85-len*t
         const z=back*depth*r+.015+t*(back*.07+.012)+root*sway*cos(t*13+wave)
         const w=width*(1+.63*(1-root))*(1-t*t)*(.81+.18*cos(t*9+wave))
         const shade=(.056+.34*root)*(.86+.14*sin(t*19+phase))
@@ -51,12 +51,12 @@ export function flowingHair(head){
     const z0=-.147+.276*q
     const fullness=Math.sqrt(1-Math.pow((q-.5)*1.66,2))
     const fringe=Math.exp(-q*15)
-    const height=.100*fullness+random()*.008-.029*fringe
-    const reach=.101*fullness+random()*.012+.019*fringe
+    const height=.094*fullness+random()*.006-.023*fringe
+    const reach=.093*fullness+random()*.009+.021*fringe
     const width=.0016+random()*.0021
     const hue=new T.Color(0x59311a).lerp(new T.Color(0xffdca0),.2+.74*random())
     const phase=random()*6.28
-    const lift=.013+.011*random()-.013*fringe
+    const lift=.010+.008*random()-.010*fringe
     for(let k=0;k<=16;k++){
       const t=k/16,arc=1.83*t
       const part=.012*(1-t)-side*.003*(1-t)
@@ -86,11 +86,13 @@ export function flowingHair(head){
     shader.uniforms.flow={value:flow}
     shader.fragmentShader='varying vec3 strand;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
-      float ridge=strand.x*12.+strand.y;
+      // MSAA can extrapolate past the edges of subpixel ribbons.
+      float edge=clamp(strand.x,-1.,1.);
+      float ridge=edge*12.+strand.y;
       float resolved=1.-smoothstep(1.,4.,fwidth(ridge));
       float grain=sin(ridge)+.62*sin(ridge*1.73);
-      diffuseColor.rgb*=.96-.22*strand.x*strand.x+.22*resolved*grain;
-      diffuseColor.rgb+=vec3(1.,.69,.37)*strand.z*(.81+.19*grain*resolved);
+      diffuseColor.rgb*=.96-.22*edge*edge+.22*resolved*grain;
+      diffuseColor.rgb+=vec3(1.,.69,.37)*clamp(strand.z,0.,.46)*(.81+.19*grain*resolved);
     `)
     shader.vertexShader='attribute vec2 fibre; varying vec3 strand; attribute vec4 guide; uniform vec3 flow;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>

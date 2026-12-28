@@ -40,6 +40,13 @@ async function model(loader,name){
     pos[i*3+1]-=.007*overlap
     pos[i*3+2]-=.003*overlap
   }
+  // Keep the underlying hair cards inside the narrower moving locks.
+  // The lash vertices share this material, so only tuck the outer hair.
+  if(name==='rider')for(const i of new Set(indices[2])){
+    const outer=T.MathUtils.smoothstep(Math.abs(pos[3*i]),.055,.095)
+    pos[3*i]*=1-.13*outer
+    pos[3*i+1]-=.008*T.MathUtils.smoothstep(pos[3*i+1],1.695,1.75)
+  }
   geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
   geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
   geo.setAttribute('skinIndex',new T.Uint16BufferAttribute(joints,4))
@@ -74,8 +81,9 @@ async function model(loader,name){
   mesh.bind(new T.Skeleton(joint))
   if(name==='rider')wardrobe(materials,joint[5],rest[5])
   if(name==='driver')jacket(materials[0])
-  portraitLight(materials[1],name==='rider')
-  return {mesh,rest,joint}
+  const expression=new T.Vector3()
+  portraitLight(materials[1],name==='rider',expression)
+  return {mesh,rest,joint,expression}
 }
 
 export function occupants(loader){
@@ -83,14 +91,26 @@ export function occupants(loader){
 }
 
 // Both head atlases pack the cornea in the same separate UV island.
-function portraitLight(material,rider){
+function portraitLight(material,rider,expression){
   const style=material.onBeforeCompile
   material.roughness=.49
   material.onBeforeCompile=(shader,renderer)=>{
     style.call(material,shader,renderer)
-    shader.vertexShader='varying float crown;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    shader.uniforms.expression={value:expression}
+    shader.vertexShader='uniform vec3 expression; varying float crown;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       crown=smoothstep(${rider?'1.674,1.706':'1.732,1.76'},position.y);
+    `)
+    // Both eyes use the same iris island. Move the irises together behind
+    // the blinking lids and lift the brow before applying the head bones.
+    shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',`
+      #include <uv_vertex>
+      float irisMask=1.-smoothstep(.028,.056,distance(uv,vec2(.263,.067)));
+      vMapUv-=expression.xy*irisMask;
+    `).replace('#include <skinning_vertex>',`
+      vec2 brow=(abs(uv-vec2(.5,.762))-vec2(.079,0.))/vec2(.078,.043);
+      transformed.y+=expression.z*(1.-smoothstep(.15,1.,length(brow)))*(.89+.11*sign(position.x));
+      #include <skinning_vertex>
     `)
     shader.fragmentShader='varying float crown;\n'+surfaceDetail+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>

@@ -11,7 +11,7 @@ function ease(t,a,b){
 }
 // Position curves are in the passenger-side half of the car. Mirror the
 // skeleton and its joint goals, leaving both faces in their own handedness.
-export function boarding(body,side,{mesh,rest,joint}){
+export function boarding(body,side,{mesh,rest,joint,expression}){
   const female=side>0
   const seated=new T.Vector3(.39*side,1.077,.158)
   const rig=new T.Group()
@@ -258,8 +258,24 @@ export function boarding(body,side,{mesh,rest,joint}){
       const cycle=T.MathUtils.euclideanModulo(blinkTime+.21*sin(.98*blinkTime),female?3.17:3.94)
       const blink=ease(cycle,0,.061)-ease(cycle,.069,.182)
       const flinch=mode==='exit'?ease(now,.16,.23)-ease(now,.28,.46):0
-      face[0]=Math.max(blink,flinch)
-      face[1]=posing*(female?.78+.22*second:.27)+pose*((female?.79:1.1)+.17*change)+seatedWeight*(mode==='exit'?0:.13)
+      // Let the eyes lead the handoff, then settle on the lens before
+      // each shutter. Stagger the expressions so the pair react individually.
+      const beat=(time,start,peak,end)=>ease(time,start,peak)-ease(time,peak,end)
+      const first=beat(q,0,.115,.19)
+      const next=beat(q,.19,.28,.35)
+      const lookDown=beat(photo,.06,female?.58:.72,1.46)
+      const smile=beat(photo,2.15,3.05,3.48)+beat(photo,3.5,4.08,4.68)
+      const between=beat(photo,3.14,3.36,3.65)
+      const photoBlink=beat(photo,female?3.24:1.48,female?3.31:1.55,female?3.43:1.67)
+      const ready=pose+posing
+      const glanceX=female?-.006*lookDown+.004*between:.005*lookDown
+      expression.set(
+        glanceX+pose*(female?.003:.005)+.0013*sin(now*3.7+side),
+        -.006*lookDown+.002*next*pose+.0008*sin(now*2.4),
+        pose*(.0028*first+.004*next)+posing*(.0035*between+.002*smile-.0015*lookDown))
+      face[0]=Math.max(flinch,photoBlink,blink*(1-ready),beat(q,female?.164:.186,female?.18:.202,female?.209:.231))
+      face[1]=posing*(female?.26+.74*smile:.24+.24*lookDown)+
+        pose*((female?.35:.49)+.59*first+.72*next)+seatedWeight*(mode==='exit'?0:.13)
       face[2]=mode==='exit'?(.56*ease(now,.21,.54)+.39*react)*(1-.36*glance):0
       const release=.55*gait+.29*stepOut+.55*react
       face[3]=clamp(release+(female?.29*seatedWeight:0),0,1)
@@ -389,6 +405,7 @@ export function boarding(body,side,{mesh,rest,joint}){
       head.rotation.x=pose*(.05+.1*change)-.095*(1-pose)
       head.rotation.y=side*(yaw+.58*gait*(approachYaw(Math.min(1,walk+.048))-approachYaw(walk)))-(female?.77:.86)*pose
       head.rotation.z=side*(.076+.105*change)*pose
+      head.rotation.x+=pose*.037*sin(22*q+side)+posing*.024*sin(4*photo+side)
       if(posing){
         const gaze=female?.51-.045*second:-.44-(angleToCar-.44)*turn
         const delta=gaze-head.rotation.y
