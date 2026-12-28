@@ -1,3 +1,4 @@
+import {duration as photoDuration} from './photo.js'
 import {cloudVolume,mistGLSL} from './clouds.js'
 import {wetPass} from './wet.js'
 import {occupants} from './passenger.js'
@@ -615,11 +616,30 @@ export async function world(canvas){
       else camera.lookAt(p.x,p.y+.91,p.z)
       camera.fov=Math.max(front?25:28,2*Math.atan((front?.392:.51)/camera.aspect)*180/PI)
       // Begin on the couple and widen to the full car as they break the pose.
+      const close=1-T.MathUtils.smoothstep(t,-.92,-.53)
       if(front){
-        const close=1-T.MathUtils.smoothstep(t,-.92,-.53)
         camera.position.lerp(point(s+4.57,a.x+.55,1.61),close)
         camera.lookAt(point(s+2+.94*close,a.x+.13*close,.928+(tall?.37:.61)*close))
         camera.fov=T.MathUtils.lerp(camera.fov,Math.max(21.5,2*Math.atan((tall?.33:.357)/camera.aspect)*180/PI),close)
+      }
+      const photo=a.photoTime||0
+      if(photo>0&&photo<photoDuration){
+        const move=T.MathUtils.smoothstep(photo,.72,2.53)*(1-T.MathUtils.smoothstep(photo,4.35,photoDuration))
+        const handoff=T.MathUtils.smoothstep(photo,0,.53)*(1-T.MathUtils.smoothstep(photo,.74,1.67))
+        camera.position.lerp(point(s+5.28,a.x+.27,1.54),handoff)
+        camera.position.lerp(point(s+6.54,a.x-.20,1.65),move)
+        const target=point(s+2+.94*close,a.x+.13*close,.928+(tall?.37:.61)*close)
+        target.lerp(point(s+3.16,a.x+.075,1.405),handoff)
+        target.lerp(point(s+3.41,a.x-(tall?.475:.215),1.175),move)
+        camera.lookAt(target)
+        camera.fov=T.MathUtils.lerp(camera.fov,Math.max(24,2*Math.atan(.34/camera.aspect)*180/PI),handoff)
+        camera.fov=T.MathUtils.lerp(camera.fov,Math.max(36,2*Math.atan((tall?.54:.46)/camera.aspect)*180/PI),move)
+      }
+      // Cut to the handset for the second portrait, looking past his hands.
+      if(photo>=3.28&&photo<4.18){
+        camera.position.copy(point(s+4.18,a.x-.51,1.55))
+        camera.lookAt(point(s+2.93,a.x+.20,tall?.943:1.40))
+        camera.fov=tall?75:41
       }
       camera.position.lerp(chase,blend)
       camera.quaternion.slerp(rotation,blend)

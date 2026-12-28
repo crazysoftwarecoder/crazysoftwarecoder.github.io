@@ -1,3 +1,4 @@
+import {advanceIntro} from './photo.js'
 import {radio} from './radio.js'
 import {newTraffic,advanceTraffic} from './traffic.js'
 import {tour} from './tour.js'
@@ -69,6 +70,7 @@ $('#restart').onclick=()=>{
 function depart(){
   if(state!=='boarding')return
   delete a.boarding
+  delete a.photoTime
   state='drive'
   $('#skipRide').hidden=true
   $('main').hidden=false
@@ -289,13 +291,9 @@ function frame(now){
     return
   }
   if(state==='boarding'){
-    const previous=a.boarding
-    a.boarding=Math.min(1,a.boarding+dt/4.45)
-    for(const photo of [-.88,-.71]){
-      if(previous<photo&&a.boarding>=photo){
-        $('canvas').animate([{filter:'brightness(1.65)'},{filter:'brightness(1)'}],195)
-        audio?.shutter()
-      }
+    if(advanceIntro(a,dt)){
+      $('canvas').animate([{filter:'brightness(1.65)'},{filter:'brightness(1)'}],195)
+      audio?.shutter()
     }
     render(a,dt,0)
     if(a.boarding===1)depart()

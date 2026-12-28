@@ -1,3 +1,4 @@
+import {duration as photoDuration} from './photo.js'
 import {flowingHair} from './hair.js'
 import * as walks from './walk.js'
 import * as T from './three.module.min.js'
@@ -166,8 +167,11 @@ export function boarding(body,side,{mesh,rest,joint}){
       contact.material.opacity=1-ease(shoe.position.y,.103,.21)
     }
   }
+  const offset=new T.Vector3(-.66,0,-1.82)
+  const meet=new T.Vector3(.052,1.365,-3.285)
   const phone=new T.Group()
-  if(female){
+  // Each rig owns a copy. Switch visibility at the shared handoff position.
+  {
     rig.add(phone)
     const shell=new T.Shape()
     const w=.039,h=.08,r=.009
@@ -204,7 +208,7 @@ export function boarding(body,side,{mesh,rest,joint}){
   const last=joint.map(()=>new T.Quaternion())
   return function update(progress,a,hood){
     const mode=a.wreck!=null?'exit':a.boarding!=null?'enter':'drive'
-    const now=a.wreck??(mode==='enter'?progress*4.45:a.time)
+    const now=a.wreck??(mode==='enter'?progress*4.45+(a.photoTime||0):a.time)
     const dt=mode===scene?now-previous:0
     previous=now
     scene=mode
@@ -216,13 +220,25 @@ export function boarding(body,side,{mesh,rest,joint}){
       female?-.05+.16*sin(clock*.77)+.06*sin(clock*1.76):.27*steer-.075*a.yaw,
       -a.roll*.58+lean,'YXZ'))
     const t=Math.max(0,progress),q=1+Math.min(0,progress)
+    const photo=a.photoTime||0
+    const passing=ease(photo,0,.66)
+    const reset=ease(photo,4.38,photoDuration)
+    const posing=passing*(1-reset)
+    const turn=ease(photo,.84,2.13)*(1-ease(photo,4.6,5.99))
+    const second=ease(photo,3.22,3.85)
+    const raise=ease(photo,1.85,2.69)*(1-ease(photo,4.22,4.78))
+    // Four alternating steps to the shooting mark, then retrace them.
+    const travel=photo>=photoDuration?0:4*(clamp((photo-.87)/1.76,0,1)-clamp((photo-4.36)/1.74,0,1))
+    const retreat=travel/4
+    const angleToCar=2.68
+    const handed=photo>=.68
     const walk=clamp((q-(female?.344:.305))/(female?.656:.695),0,1)
     const step=walk*strides,phase=step*PI
-    const pose=1-ease(q,.306,.433),join=1-ease(walk,.89,1)
+    const pose=(1-ease(q,.306,.433))*(1-passing),join=1-ease(walk,.89,1)
     const gait=ease(walk,0,.12)*(1-ease(walk,.85,1))
     const change=ease(q,.164,.245)
     const seatedWeight=ease(t,.84,1)
-    phone.visible=q<.437
+    phone.visible=mode==='enter'&&(female?!handed:handed&&photo<5.26)
     const hip=hips(t),top=neck(t)
     // After climbing out, step away from the doors. Undo the wrecked
     // chassis tilt progressively as weight transfers onto the road.
@@ -243,7 +259,7 @@ export function boarding(body,side,{mesh,rest,joint}){
       const blink=ease(cycle,0,.061)-ease(cycle,.069,.182)
       const flinch=mode==='exit'?ease(now,.16,.23)-ease(now,.28,.46):0
       face[0]=Math.max(blink,flinch)
-      face[1]=pose*((female?.79:1.1)+.17*change)+seatedWeight*(mode==='exit'?0:.13)
+      face[1]=posing*(female?.78+.22*second:.27)+pose*((female?.79:1.1)+.17*change)+seatedWeight*(mode==='exit'?0:.13)
       face[2]=mode==='exit'?(.56*ease(now,.21,.54)+.39*react)*(1-.36*glance):0
       const release=.55*gait+.29*stepOut+.55*react
       face[3]=clamp(release+(female?.29*seatedWeight:0),0,1)
@@ -280,7 +296,7 @@ export function boarding(body,side,{mesh,rest,joint}){
       hip.lerp(xyz(1.61,.91+.014*sin(stepOut*PI*3),-.46),stepOut)
       top.lerp(xyz(1.61-.04*react,1.49+.007*sin(after*4),-.51-.036*react),stepOut)
     }
-    const yaw=stepOut?1.32-.39*stepOut:join?approachYaw(walk)+PI*2:1.32*(1-ease(t,.09,.24))+.76*(ease(t,.29,.42)-ease(t,.45,.64))-.41*(ease(t,.61,.74)-ease(t,.76,.955))
+    const yaw=(female?posing*(.39-.48*second):turn*(angleToCar-.19))+(stepOut?1.32-.39*stepOut:join?approachYaw(walk)+PI*2:1.32*(1-ease(t,.09,.24))+.76*(ease(t,.29,.42)-ease(t,.45,.64))-.41*(ease(t,.61,.74)-ease(t,.76,.955)))
     const facing=new T.Quaternion().setFromAxisAngle(up,yaw*side)
     const twist=.105*cos(phase)*gait
     const hipsFacing=facing.clone().multiply(new T.Quaternion().setFromAxisAngle(up,-side*twist))
@@ -290,6 +306,11 @@ export function boarding(body,side,{mesh,rest,joint}){
       center.add(xyz(.031*sin(phase)*gait,.029*gait*sin(phase)**2-.032*gait,0).applyQuaternion(facing))
       center.x+=side*pose*(female?.032:-.016)*change
       center.y+=pose*(.006*sin(q*22)+.008)
+      if(female)center.x+=posing*(.059-.097*second)
+      else{
+        center.addScaledVector(offset,retreat)
+        center.y-=.027*Math.sin(travel*PI)**2
+      }
       hip.lerp(center,join)
       top.lerp(center.clone().add(xyz(-.06*pose,.588+.007*sin(q*16),-.053*gait-.027*pose)
         .applyQuaternion(facing)),join)
@@ -308,8 +329,17 @@ export function boarding(body,side,{mesh,rest,joint}){
         const lift=sin(PI*f)
         toe=lift*(-.44*cos(PI*f)-.14)
         planted.y+=lift*(.087+.015*cos(PI*f))
+        if(!female&&travel>0){
+          const advance=index?ease(travel,1,2)*.625+ease(travel,3,4)*.375:ease(travel,0,1)*.375+ease(travel,2,3)*.625
+          const pivot=index?ease(travel,1,2):ease(travel,0,1)
+          const strideAngle=.19+pivot*(angleToCar-.19)
+          planted.copy(approach(0)).setY(.088).addScaledVector(offset,advance)
+          planted.add(xyz(.113*sign*cos(strideAngle),0,-.113*sign*sin(strideAngle)))
+          planted.y+=.082*Math.abs(sin(PI*travel))*(Math.floor(travel)%2===index?1:0)
+          angle=strideAngle
+        }
         foot.lerp(planted,join)
-        angle+=join*(2*PI+from.yaw+(to.yaw-from.yaw)*swing-angle)
+        if(female||!travel)angle+=join*(2*PI+from.yaw+(to.yaw-from.yaw)*swing-angle)
       }
       if(stepOut){
         // Three short steps clear the open door. The inside foot supports
@@ -359,6 +389,13 @@ export function boarding(body,side,{mesh,rest,joint}){
       head.rotation.x=pose*(.05+.1*change)-.095*(1-pose)
       head.rotation.y=side*(yaw+.58*gait*(approachYaw(Math.min(1,walk+.048))-approachYaw(walk)))-(female?.77:.86)*pose
       head.rotation.z=side*(.076+.105*change)*pose
+      if(posing){
+        const gaze=female?.51-.045*second:-.44-(angleToCar-.44)*turn
+        const delta=gaze-head.rotation.y
+        head.rotation.y+=Math.atan2(sin(delta),cos(delta))*posing
+        head.rotation.x+=posing*(female?.086-.095*second:-.33+.30*raise)
+        head.rotation.z+=posing*(female?.075-.19*second:.04)
+      }
       head.quaternion.slerp(neutral,1-join)
     }
     // Eyes and shoulders turn toward the seat before the hips settle.
@@ -403,6 +440,25 @@ export function boarding(body,side,{mesh,rest,joint}){
           female?xyz(.562-change*.089,1.546+change*.098,-3.49):xyz(.48,.897,-2.957)
         goal.lerp(swing.lerp(still,pose),join)
       }
+      if(posing){
+        if(female){
+          if(sign===1){
+            goal.lerp(meet.clone().add(new T.Vector3(.025,-.055,.016)),passing)
+            const hand=hip.clone().add(new T.Vector3(.168,-.007,-.076))
+            hand.lerp(head.position.clone().add(new T.Vector3(.12,.045,-.011)),second)
+            goal.lerp(hand,ease(photo,.69,1.43))
+          }else goal.lerp(hip.clone().add(new T.Vector3(-.21,-.12+.128*second,-.06)),posing)
+          goal.lerp(hip.clone().add(new T.Vector3(sign*.25,-.123,-.056)),reset)
+        }else{
+          const palm=top.clone().add(xyz(.085*sign,-.345+.35*raise,-.30-.13*raise).applyQuaternion(facing))
+          if(sign<0){
+            goal.lerp(meet.clone().add(new T.Vector3(-.004,-.055,.012)),ease(photo,.14,.66))
+            goal.lerp(palm,ease(photo,.76,1.22))
+            goal.lerp(hip.clone().add(xyz(-.17,-.04,-.015)),ease(photo,4.4,5.25))
+          }else goal.lerp(palm,raise)
+          goal.lerp(hip.clone().add(xyz(sign*.25,-.123,-.056)),reset)
+        }
+      }
       const lift=sign>0?react:ease(after,.68,1.5)
       const shock=female&&sign<0?0:lift
       const temple=head.position.clone().add(xyz(sign*.107,.125,.038).applyQuaternion(facing))
@@ -441,8 +497,16 @@ export function boarding(body,side,{mesh,rest,joint}){
       }
       if(female&&sign===1&&phone.visible){
         grip.quaternion.slerp(new T.Quaternion().setFromUnitVectors(knuckles,xyz(-.023,.079,-.044).normalize()),pose)
-        phone.position.copy(reach).add(xyz(-.054,.055,-.098))
-        phone.rotation.set(-.18,.73,-.09-.13*change)
+        phone.position.copy(reach).add(xyz(-.054,.055,-.098)).lerp(meet,passing)
+        phone.rotation.set(-.18*(1-passing),.73*(1-passing),(-.09-.13*change)*(1-passing))
+      }
+      if(!female&&sign===-1&&phone.visible){
+        const take=ease(photo,.76,1.22)
+        const gripOffset=xyz(.061,.061+.047*raise,-.045-.057*raise).applyQuaternion(facing)
+        phone.position.copy(meet).lerp(reach.clone().add(gripOffset),take)
+        phone.rotation.set(-.13*raise,side*(yaw-2*PI)*take,-.08*(1-raise)*take,'YXZ')
+        const axis=phone.position.clone().sub(reach).normalize()
+        grip.quaternion.slerp(new T.Quaternion().setFromUnitVectors(knuckles,axis),take)
       }
     }
     const walking=ease(walk,.03,.17)*(1-ease(walk,.82,.984))
