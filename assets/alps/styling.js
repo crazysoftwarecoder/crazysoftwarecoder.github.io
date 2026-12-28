@@ -6,8 +6,18 @@ export function wardrobe([body,head,hair]){
     shader.vertexShader='varying vec3 bindPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       bindPoint=position;
+      // Shape the center-back seam before the pose and stride morphs.
+      float gather=smoothstep(.105,.175,position.z)*smoothstep(.8,.865,position.y)
+        *(1.-smoothstep(.925,1.014,position.y));
+      transformed.z-=.023*gather*exp(-abs(position.x)*66.);
     `).replace('#include <beginnormal_vertex>',`
       #include <beginnormal_vertex>
+      // Blend normals across the old waistband without flattening the fold.
+      float join=smoothstep(.865,.934,position.y)*(1.-smoothstep(.95,1.02,position.y))
+        *smoothstep(.07,.16,position.z);
+      vec3 panel=vec3(position.x*4.5-sign(position.x)*.56*exp(-abs(position.x)*48.),
+        (position.y-.899)*7.,1.);
+      objectNormal=normalize(mix(objectNormal,normalize(panel),join));
       // Bridge the old garment cuffs in bind space, before skinning.
       float upper=smoothstep(.68,.755,position.y)*(1.-smoothstep(.79,.85,position.y));
       float lower=smoothstep(.355,.42,position.y)*(1.-smoothstep(.444,.49,position.y));
@@ -40,6 +50,16 @@ export function wardrobe([body,head,hair]){
           fabric=mix(fabric,1.-rim,blend);
         }
         c=mix(c,white,fabric);
+      }
+      if(bindPoint.z>.07 && y>.77 && y<1.02){
+        float back=smoothstep(.07,.14,bindPoint.z)*smoothstep(.77,.83,y)
+          *(1.-smoothstep(.925,1.02,y));
+        float width=clamp(abs(dFdx(bindPoint.x))*.62,.0035,.008);
+        float stitch=1.-smoothstep(.001,.001+width,x);
+        float fold=exp(-x*75.);
+        float edge=1.-smoothstep(.0,.004,abs(x-.007));
+        c=mix(c,vec3(.94,.955,.98),back*.62);
+        c*=1.+back*(.07*edge-.43*fold-.28*stitch);
       }
       diffuseColor.rgb=c;
     `)
