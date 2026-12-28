@@ -99,9 +99,13 @@ go.onclick=()=>{
   }
   $('section').hidden=true
   last=performance.now()
-  music.resume()
-  if(audio)audio.resume()
-  else audio=createSound()
+  // Open the effects session first so it cannot interrupt the music on iOS.
+  try{
+    if(audio)audio.resume()
+    else audio=createSound()
+  }finally{
+    music.resume()
+  }
 }
 $('#camera').onclick=()=>{
   hood=(Number(hood)+1)%3
@@ -223,7 +227,25 @@ for(const turn of corners){
 }
 let activeTurn=null
 let last=0,remainder=0,launch=null,freezeStart=0,freezeWidth=0,freezeHeight=0
+// Three restores its buffers on context restoration. Don't advance the
+// car or submit more GPU work while the browser has reclaimed the context.
+let contextLost=false
+$('canvas').addEventListener('webglcontextlost',e=>{
+  e.preventDefault()
+  contextLost=true
+  menu()
+  go.disabled=true
+  go.textContent='Restoring graphics…'
+})
+$('canvas').addEventListener('webglcontextrestored',()=>{
+  contextLost=false
+  last=performance.now()
+  freezeWidth=freezeHeight=0
+  go.disabled=!render
+  go.textContent=state==='paused'?'Resume ↗':state==='ready'?'Start engine':'Drive again ↗'
+})
 function frame(now){
+  if(contextLost)return requestAnimationFrame(frame)
   const dt=Math.min(.12,Math.max(0,(now-last)/1000))
   last=now
   if(state==='wreck'||state==='wrecked'){

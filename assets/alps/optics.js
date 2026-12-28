@@ -33,10 +33,10 @@ const roadsideGLSL=`
 // Touch devices use a radial shutter, weighted toward the passing scenery.
 // Leave the car, cockpit and central sightline in focus.
 function edgeBlur(renderer,scene,camera,direct,motion,sun,mobile=false){
-  const target=new T.WebGLRenderTarget(1,1,{depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType),colorSpace:T.SRGBColorSpace,samples:Math.min(2,renderer.capabilities.maxSamples)})
+  const target=new T.WebGLRenderTarget(1,1,{depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType),colorSpace:T.SRGBColorSpace,samples:mobile?0:Math.min(2,renderer.capabilities.maxSamples)})
   const dims=new T.Vector2(),post=new T.Scene(),screen=new T.OrthographicCamera(-1,1,1,-1,0,1)
   const rays=sunbeams(renderer,camera,screen,sun,target,true)
-  const lens=new T.ShaderMaterial({
+  const lens=new T.ShaderMaterial({defines:{TRAIL_SAMPLES:mobile?8:18},
     uniforms:{...rays.params,depthMap:{value:target.depthTexture},image:{value:target.texture},aspect:{value:1},speed:{value:0},mode:{value:0}},
     vertexShader:`varying vec2 p;void main(){p=uv;gl_Position=vec4(position.xy,0.,1.);}`,
     fragmentShader:`
@@ -55,8 +55,8 @@ function edgeBlur(renderer,scene,camera,direct,motion,sun,mobile=false){
         if(weight>.015&&speed>0.){
           float total=1.;
           float jitter=noiseOffset();
-          for(int i=1;i<=18;i++){
-            vec2 q=p-v*((float(i)-jitter)/18.);
+          for(int i=1;i<=TRAIL_SAMPLES;i++){
+            vec2 q=p-v*((float(i)-jitter)/float(TRAIL_SAMPLES));
             float sampleDepth=metres(texture2D(depthMap,q).r);
             float w=trailWeight(d,sampleDepth,mode);
             c+=texture2D(image,q).rgb*w;

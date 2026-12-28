@@ -43,7 +43,8 @@ function random(){
   return seed/4294967296
 }
 export async function world(canvas){
-  const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
+  const mobile=matchMedia("(pointer: coarse)").matches
+  const renderer=new T.WebGLRenderer({canvas,antialias:!mobile,powerPreference:'high-performance'})
   const camera=new T.PerspectiveCamera(48,1,.15,770)
   const scene=new T.Scene()
   const loader=new T.TextureLoader().setPath('/assets/alps/')
@@ -57,7 +58,6 @@ export async function world(canvas){
   }),occupants(loader)])
   for(const texture of [lake,arrival,peaks])texture.wrapS=texture.wrapT=T.ClampToEdgeWrapping
   const noon=new T.Color(0xffedce),late=new T.Color(0xffc58e)
-  const mobile=matchMedia("(pointer: coarse)").matches
   const skyline=new T.ShaderMaterial({
     defines:{STEPS:mobile?5:9},
     uniforms:{vapour:{value:cloudVolume()},seconds:{value:0},dusk:{value:0},lake:{value:lake},peaks:{value:peaks},framing:{value:new T.Vector4()}},
@@ -504,9 +504,8 @@ export async function world(canvas){
   const motion=matchMedia("(prefers-reduced-motion: reduce)")
   let width,height,camYaw=0,camGrade=0,ratio=1,frameCost=16,frames=0
   function resize(){
-    const cap=mobile?1450000:2250000
-    renderer.setPixelRatio(min(devicePixelRatio,Math.sqrt(cap/(width*height)),2)*ratio)
-    renderer.setSize(width,height,false)
+    const cap=mobile?940000:2250000
+    renderer.setDrawingBufferSize(width,height,min(devicePixelRatio,Math.sqrt(cap/(width*height)),2)*ratio)
   }
   function render(a,dt,hood=false,finish=null){
     if(width!==innerWidth||height!==innerHeight){
@@ -517,8 +516,12 @@ export async function world(canvas){
     }
     if(dt>0){
       frameCost+=(dt*1000-frameCost)*.055
-      if(++frames>=(frameCost>22?32:85)){
-        const next=clamp(ratio+(frameCost>22?-.1:frameCost<17.5?.045:0),.63,1)
+      // Avoid reallocating every render target as phone frame times fluctuate.
+      const slow=frameCost>(mobile?34:22)
+      if(++frames>=(mobile?(slow?60:240):(slow?32:85))){
+        const next=mobile
+          ? clamp(ratio+(slow?-.15:frameCost<19?.15:0),.7,1)
+          : clamp(ratio+(slow?-.1:frameCost<17.5?.045:0),.63,1)
         if(next!==ratio){ratio=next;resize()}
         frames=0
       }
