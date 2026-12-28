@@ -30,10 +30,14 @@ export function wardrobe([body,head,hair]){
       }else if(x<.209){
         float fabric=1.-smoothstep(.065,.174,c.r-c.b);
         // Keep the scoop edge continuous across the overlapping neckline meshes.
-        if(y>1.24 && y<1.38 && bindPoint.z<-.062 && x<.11){
-          float edge=1.301+.049*pow(x/.11,2.);
-          float coverage=1.-smoothstep(edge-.001,edge+.001,y);
-          fabric=max(fabric,coverage);
+        if(y>1.19 && y<1.38 && bindPoint.z<-.047 && x<.116){
+          float edge=1.258+.076*pow(x/.11,1.72);
+          float rim=smoothstep(edge-.0015,edge+.0015,y);
+          float blend=(1.-smoothstep(.072,.115,x))*(1.-smoothstep(1.327,1.378,y));
+          float shade=exp(-pow(x/.016,2.))*(1.-smoothstep(1.26,1.326,y));
+          vec3 neckline=skin*(.98+.08*grain)*(1.-.42*shade);
+          c=mix(c,neckline,blend*rim);
+          fabric=mix(fabric,1.-rim,blend);
         }
         c=mix(c,white,fabric);
       }
