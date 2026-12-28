@@ -16,6 +16,9 @@ export function boarding(body,side,{mesh,rest,joint}){
   rig.add(mesh)
   const head=joint[5],pelvis=joint[0],trunk=joint[3]
   const rotation=new T.Quaternion()
+  const legLength=rest[9].distanceTo(rest[10])+rest[10].distanceTo(rest[11])
+  const reachLimit=rest[6].distanceTo(rest[7])+rest[7].distanceTo(rest[8])
+  const clamp=T.MathUtils.clamp
   const xyz=(x,y,z)=>new T.Vector3(x*side,y,z)
   const nickel=new T.MeshStandardMaterial({color:0x999fa3,metalness:.7})
   const shoes=new T.MeshStandardMaterial({color:0x0e1014})
@@ -85,11 +88,14 @@ export function boarding(body,side,{mesh,rest,joint}){
   }
   function chain(i,start,end,pole,facing){
     const axis=end.clone().sub(start),span=Math.max(.001,axis.length())
+
     axis.normalize()
     pole.addScaledVector(axis,-axis.dot(pole)).normalize()
     const a=rest[i].distanceTo(rest[i+1]),b=rest[i+1].distanceTo(rest[i+2])
-    const along=(a*a-b*b+span*span)/(2*span)
-    const bend=Math.sqrt(Math.max(.0005,a*a-along*along))
+    const length=clamp(span,Math.abs(a-b)+.001,a+b-.001)
+    end.copy(start).addScaledVector(axis,length)
+    const along=(a*a-b*b+length*length)/(2*length)
+    const bend=Math.sqrt(Math.max(0,a*a-along*along))
     const middle=start.clone().addScaledVector(axis,along).addScaledVector(pole,bend)
     aim(i,start,middle,facing)
     aim(i+1,middle,end,facing)
@@ -125,56 +131,118 @@ export function boarding(body,side,{mesh,rest,joint}){
   function approachYaw(u){
     return .19-1.63*ease(u,0,.14)-1.7*ease(u,.15,.38)-1.823*ease(u,.8,1)
   }
+  // Each footprint owns a heading. Pivot only while the sole is in the air.
+  const strides=9
   function plant(step,sign){
-    const u=Math.max(0,Math.min(1,(step<=1?0:(step-.5)/9)))
-    if(u===1)return feet[sign===1?1:0](0)
+    if(step>=strides)return {at:feet[sign===1?1:0](0),yaw:approachYaw(1)}
+    const u=clamp((step-.5)/strides,0,1)
     const yaw=approachYaw(u)
-    return approach(u).add(xyz(.107*sign*cos(yaw),0,-sign*.107*sin(yaw))).setY(.088)
+    const at=approach(u).add(xyz(.102*sign*cos(yaw),0,-sign*.102*sin(yaw))).setY(.088)
+    return {at,yaw}
   }
-  let settled=false
+  const prints=limbs.map(({sign})=>Array.from({length:strides+4},(_,i)=>plant(i-1,sign)))
+  // Elbow poles can pass through the shoulder-to-wrist axis when reaching
+  // up. Bound the twist rate there, resetting on cuts, skips and replays.
+  let previous=null,scene=''
+  const last=joint.map(()=>new T.Quaternion())
   return function update(progress,a,hood){
+    const mode=a.wreck!=null?'exit':a.boarding!=null?'enter':'drive'
+    const now=a.wreck??(mode==='enter'?progress*4.45:a.time)
+    const dt=mode===scene?now-previous:0
+    previous=now
+    scene=mode
     rig.visible=female||hood!==2
-    if(progress>=1){
-      rotation.setFromEuler(new T.Euler(.01*sin(a.time),female?-.09+.16*sin(a.time*.55):-.18*a.wheel-.075*a.yaw,-a.roll*.58))
-      if(settled){
-        head.quaternion.copy(rotation)
-        return 0
-      }
-    }
-    settled=progress>=1
+    const clock=a.time+(female?2.13:0)
+    const steer=clamp(-a.wheel*12.6,-1.08,1.08)
+    const lean=clamp(a.ay*.0028,-.034,.034)
+    rotation.setFromEuler(new T.Euler(.014*sin(clock*1.82)-a.pitch*.55,
+      female?-.05+.16*sin(clock*.77)+.06*sin(clock*1.76):.27*steer-.075*a.yaw,
+      -a.roll*.58+lean,'YXZ'))
     const t=Math.max(0,progress),q=1+Math.min(0,progress)
-    const walk=T.MathUtils.clamp((q-.354)/.646,0,1),step=walk*9,phase=step*PI
-    const pose=1-ease(q,.32,.44),join=1-ease(walk,.88,1)
+    const walk=clamp((q-(female?.344:.305))/(female?.656:.695),0,1)
+    const step=walk*strides,phase=step*PI
+    const pose=1-ease(q,.306,.433),join=1-ease(walk,.89,1)
+    const gait=ease(walk,0,.12)*(1-ease(walk,.85,1))
     const change=ease(q,.164,.245)
+    const seatedWeight=ease(t,.84,1)
     phone.visible=q<.437
     const hip=hips(t),top=neck(t)
     // After climbing out, step away from the doors. Undo the wrecked
     // chassis tilt progressively as weight transfers onto the road.
     const after=(a.wreck??0)-3.54-(female?.27:0)
-    const stepOut=ease(after,-.14,.92),react=ease(after,.24,1.12)
+    const stepOut=ease(after,-.09,1.16),react=ease(after,.46,1.32)
     const glance=ease(after,1.51,1.96)-ease(after,2.26,2.8)
     const stand=a.wreck==null?0:1-ease(t,.35,.69)
     rig.quaternion.copy(body.quaternion).invert().slerp(new T.Quaternion(),1-stand)
     rig.position.copy(body.position).multiplyScalar(-stand)
     if(stepOut){
-      hip.lerp(xyz(1.61,.91+.018*sin(stepOut*PI*3),-.46),stepOut)
+      hip.lerp(xyz(1.61,.91+.014*sin(stepOut*PI*3),-.46),stepOut)
       top.lerp(xyz(1.61-.04*react,1.49+.007*sin(after*4),-.51-.036*react),stepOut)
     }
-    if(join){
-      const center=approach(walk)
-      center.y+=.012-.024*cos(phase)**2+.024*pose
-      hip.lerp(center,join)
-      top.lerp(center.clone().add(xyz(-.06*pose, .584+.014*sin(phase),-.027+.05*walk)),join)
-    }
-    if(female){hip.y-=.004*(1-ease(t,.44,.68));top.y-=.022*(1-ease(t,.44,.68))}
     const yaw=stepOut?1.32-.39*stepOut:join?approachYaw(walk)+PI*2:1.32*(1-ease(t,.09,.24))+.76*(ease(t,.29,.42)-ease(t,.45,.64))-.41*(ease(t,.61,.74)-ease(t,.76,.955))
     const facing=new T.Quaternion().setFromAxisAngle(up,yaw*side)
+    const twist=.105*cos(phase)*gait
+    const hipsFacing=facing.clone().multiply(new T.Quaternion().setFromAxisAngle(up,-side*twist))
+    if(join){
+      const center=approach(walk)
+      // Shift over the supporting leg, then dip as the other heel lands.
+      center.add(xyz(.031*sin(phase)*gait,.029*gait*sin(phase)**2-.032*gait,0).applyQuaternion(facing))
+      center.y+=pose*(.006*sin(q*22)+.008)
+      hip.lerp(center,join)
+      top.lerp(center.clone().add(xyz(-.06*pose,.588+.007*sin(q*16),-.053*gait-.027*pose)
+        .applyQuaternion(facing)),join)
+    }
+    if(female){hip.y-=.004*(1-ease(t,.44,.68));top.y-=.022*(1-ease(t,.44,.68))}
+    // Keep both knees within their reach through heel strike and toe-off.
+    let drop=0
+    for(const limb of limbs){
+      const {index,sign}=limb,foot=feet[index](t)
+      let angle=yaw*(1-ease(t,.383,.577)),toe=0
+      if(join){
+        const cycle=Math.floor((step+index)/2)*2-index
+        const f=clamp(step-cycle,0,1),swing=ease(f,0,1)
+        const from=prints[index][cycle+1],to=prints[index][cycle+3]
+        const planted=from.at.clone().lerp(to.at,swing)
+        const lift=sin(PI*f)
+        toe=lift*(-.44*cos(PI*f)-.14)
+        planted.y+=lift*(.087+.015*cos(PI*f))
+        foot.lerp(planted,join)
+        angle+=join*(2*PI+from.yaw+(to.yaw-from.yaw)*swing-angle)
+      }
+      if(stepOut){
+        // Three short steps clear the open door. The inside foot supports
+        // the weight twice instead of spanning the full distance in one leap.
+        const first=index?0:ease(after,-.09,.31)
+        const f=index?ease(after,.29,.735):ease(after,.72,1.16)
+        foot.lerp(xyz(1.27,.088,.096),first)
+        foot.lerp(xyz(1.61+sign*.112,.088,-.46-sign*.14),f)
+        const lift=sin((first+f)*PI)
+        foot.y+=.081*Math.abs(lift)
+        toe=-.22*lift
+        angle=1.32-.19*first-(index?.39:.20)*f
+      }
+      foot.y+=.012
+      limb.foot=foot
+      limb.angle=side*(angle-.06*sign)
+      limb.toe=toe
+      const root=hip.clone().add(xyz(sign*.089,0,0).applyQuaternion(hipsFacing))
+      const lateral=(root.x-foot.x)**2+(root.z-foot.z)**2
+      const available=Math.sqrt(Math.max(0,(legLength-.003)**2-lateral))
+      drop=Math.max(drop,root.y-foot.y-available)
+    }
+    drop=Math.min(drop,.087)*(1-ease(t,.42,.62))
+    hip.y-=drop
+    top.y-=drop*.8
+    top.x+=seatedWeight*(lean+.003*sin(clock*2.2))
+    top.y+=seatedWeight*.005*sin(clock*2.04)
+    top.z+=seatedWeight*(clamp(a.ax*.002,-.019,.017)+.004*cos(clock*2.04))
     const spine=top.clone().sub(hip)
     trunk.quaternion.setFromUnitVectors(up,spine.normalize()).multiply(facing)
     pelvis.position.copy(hip)
-    pelvis.quaternion.copy(facing)
-    pelvis.rotateZ(female?side*(.09*sin(phase)+.073*pose):0)
-    if(female)trunk.rotateZ(-.046*sin(phase))
+    pelvis.quaternion.copy(hipsFacing)
+    pelvis.rotateZ(side*((female?.057:.036)*sin(phase)*gait+(female?.052:-.022)*pose))
+    trunk.rotateY(side*twist+seatedWeight*(female?.035*sin(clock):steer*.086))
+    trunk.rotateZ(-side*.035*sin(phase)*gait)
     for(let i=1;i<=4;i++){
       const u=(rest[i].y-rest[0].y)/(rest[4].y-rest[0].y)
       joint[i].position.lerpVectors(hip,top,u)
@@ -185,50 +253,45 @@ export function boarding(body,side,{mesh,rest,joint}){
     head.rotation.y+=side*(female?.14:-.13)*sin(8*t+.7)*(1-ease(t,.35,.55))
     head.rotation.z+=side*.076*sin(9*t)
     if(join){
+      const neutral=head.quaternion.clone()
       head.rotation.x=pose*(.05+.1*change)-.095*(1-pose)
-      head.rotation.y=side*yaw-(female?.58:.7)*pose
+      head.rotation.y=side*(yaw+.58*gait*(approachYaw(Math.min(1,walk+.048))-approachYaw(walk)))-(female?.58:.7)*pose
       head.rotation.z=side*(.076+.105*change)*pose
+      head.quaternion.slerp(neutral,1-join)
     }
-    head.quaternion.slerp(rotation,ease(t,.79,1))
+    head.quaternion.slerp(rotation,seatedWeight)
     if(stepOut){
+      const relaxed=head.quaternion.clone()
       head.rotation.set(-.21-.26*react+.44*glance,
         side*(.96+.57*glance+.105*sin(after*8)*react),side*.083*sin(after*3),'YXZ')
+      head.quaternion.slerp(relaxed,1-ease(after,-.09,.42))
     }
     const door=1.02*(ease(t,.08,.34)-ease(t,.74,.98))
     const outerHandle=xyz(.85+.04*cos(door)+1.33*sin(door),.76,-.84+1.33*cos(door)-.04*sin(door))
     const pull=xyz(.85-.139*cos(door)+.74*sin(door),.81,-.84+.74*cos(door)+.139*sin(door))
-    for(const {contact,arm,shoe,sign,index} of limbs){
-      const foot=feet[index](t)
-      if(join){
-        const offset=index?1:0,cycle=Math.floor((step+offset)/2)*2-offset
-        const f=ease(step-cycle,0,1)
-        const planted=plant(cycle,sign).lerp(plant(cycle+2,sign),f)
-        planted.y+=.124*sin(f*PI)
-        foot.lerp(planted,join)
-      }
-      if(stepOut){
-        const f=ease(after,index?.29:-.14,index?.94:.46)
-        foot.lerp(xyz(1.61+sign*.112,.088,-.46-sign*.14),f)
-        foot.y+=.131*sin(f*PI)
-      }
-      const root=hip.clone().add(xyz(sign*.091,0,0).applyQuaternion(facing))
+    for(const {contact,arm,shoe,sign,foot,angle,toe} of limbs){
+      const root=hip.clone().add(xyz(sign*.089,0,0).applyQuaternion(hipsFacing))
       const knee=xyz(sign*.18,0,-1).applyQuaternion(facing)
       knee.y=ease(t,.426,.614)*.7
-      foot.y+=.012
       chain(arm+3,root,foot,knee,facing)
-      shoe.rotation.set(0,side*(yaw*(1-ease(t,.383,.577))-.06*sign),0)
+      shoe.rotation.set(toe,angle,0,'YXZ')
       contact.position.set(foot.x-.065*sin(shoe.rotation.y),.005,foot.z-.065*cos(shoe.rotation.y))
       contact.rotation.z=shoe.rotation.y
       contact.material.opacity=1-ease(foot.y,.088,.28)
       const shoulder=top.clone().add(rest[arm].clone().sub(rest[4]).applyQuaternion(trunk.quaternion))
       const goal=hip.clone().add(xyz(sign*.26,-.059,-.156).applyQuaternion(facing))
       goal.lerp(xyz(.39+sign*.166,female?.806:.996,female?-.07:-.238),ease(t,.37,.674))
+      if(!female&&seatedWeight){
+        const radius=side*sign*.169,vertical=.018
+        const y=radius*sin(steer)+vertical*cos(steer)
+        goal.lerp(new T.Vector3(-.4+radius*cos(steer)-vertical*sin(steer),1.006+y*.971,-.239-y*.238),seatedWeight)
+      }
       if(sign===1){
         goal.lerp(outerHandle,1-ease(t,.218,.37))
         goal.lerp(pull,ease(t,.59,.742)-ease(t,.938,1))
       }else goal.lerp(xyz(.873,.944,-.285),ease(t,.354,.47)-ease(t,.49,.673))
       if(join){
-        const swing=hip.clone().add(xyz(sign*.266,-.082,sign*.237*cos(phase)).applyQuaternion(facing))
+        const swing=hip.clone().add(xyz(sign*.25,-.123+.048*cos(phase)**2,-.056+sign*.219*cos(phase-.22)).applyQuaternion(facing))
         const still=sign<0?xyz(-.173,female?1.09:1.29,-2.77):
           female?xyz(.562-change*.089,1.546+change*.098,-3.49):xyz(.48,.897,-2.957)
         goal.lerp(swing.lerp(still,pose),join)
@@ -241,27 +304,43 @@ export function boarding(body,side,{mesh,rest,joint}){
         const waist=hip.clone().add(xyz(-.184,.124,-.038).applyQuaternion(facing))
         goal.lerp(rest,stepOut)
         goal.lerp(female?(sign>0?mouth:waist):temple,react)
+        // Lift hands in front of the face, clear of shoulders and chin.
+        goal.add(xyz(sign*.099,0,-.255).applyQuaternion(facing).multiplyScalar(sin(react*PI)))
       }
+      // Leave room for the palm and curl the fingers around the rim.
+      const wheelHand=female?0:ease(t,sign>0?.92:.73,1)
+      const direction=xyz(sign*.003,.048,-.083).normalize()
+      if(wheelHand)direction.applyAxisAngle(new T.Vector3(0,.238,.971),steer)
+      if(sign<0&&pose)goal.z-=.205*sin(pose*PI)
       const reach=goal.sub(shoulder)
-      reach.setLength(Math.min(female?.51:.567,Math.max(.12,reach.length()-.08))).add(shoulder)
-      const elbow=xyz(sign*.35,-1,.73).lerp(
-        xyz(sign*(female?.68:1.1),female?-.83:-.15,female&&sign<0?.63:-.82),react)
+      const wrist=reach.clone().addScaledVector(direction,-.088)
+      reach.setLength(Math.min(reachLimit-.006,Math.max(.12,reach.length()-.08))).add(shoulder)
+      if(wheelHand)reach.lerp(wrist.clampLength(.12,reachLimit-.006).add(shoulder),wheelHand)
+      const elbow=xyz(sign*.68,-.78,.65).lerp(
+        xyz(sign*(female?.87:1.1),female?-.75:-.23,female&&sign<0?.63:-.66),ease(react,.05,.68))
+      elbow.lerp(xyz(sign*.41,-.38,1),gait)
+      if(sign<0)elbow.lerp(xyz(-.72,-.84,.78),pose)
       chain(arm,shoulder,reach,elbow.applyQuaternion(facing),facing)
       const grip=joint[arm+2]
       const knuckles=xyz(sign*.052,-.068,-.039).normalize()
       if(shock){
-        const direction=(female?mouth:temple).sub(reach).normalize()
+        const direction=xyz(sign*.08,1,female?-.42:.26).applyQuaternion(facing).normalize()
         grip.quaternion.slerp(new T.Quaternion().setFromUnitVectors(knuckles,direction),shock)
       }
-      if(!female&&t>.73){
-        const wheelGrip=new T.Quaternion().setFromUnitVectors(knuckles,xyz(sign*.003,.048,-.083).normalize())
-        grip.quaternion.slerp(wheelGrip,ease(t,sign>0?.92:.73,1))
+      if(wheelHand){
+        const wheelGrip=new T.Quaternion().setFromUnitVectors(knuckles,direction)
+        grip.quaternion.slerp(wheelGrip,wheelHand)
       }
       if(female&&sign===1&&phone.visible){
         grip.quaternion.slerp(new T.Quaternion().setFromUnitVectors(knuckles,xyz(-.023,.079,-.044).normalize()),pose)
         phone.position.copy(reach).add(xyz(-.025,.057,-.061))
         phone.rotation.set(-.18,.73,-.09-.13*change)
       }
+    }
+    for(const i of [6,7,8,12,13,14]){
+      const orientation=joint[i].quaternion
+      if(dt>0&&dt<.13)orientation.copy(last[i].rotateTowards(orientation,dt*10))
+      else last[i].copy(orientation)
     }
     return door
   }

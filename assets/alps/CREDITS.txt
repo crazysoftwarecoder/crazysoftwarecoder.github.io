@@ -13,3 +13,16 @@ https://polyhaven.com/a/stone_wall_02
 The vehicle paint reference texture, showroom and mountain backdrops
 were generated for this prototype. No footage or reference photographs
 are distributed with the game.
+
+Music
+"Trance" by Heavenless, from Dancing mood (Free Music Archive)
+https://freemusicarchive.org/music/heavenless/dancing-mood/trance-1/
+Creative Commons Attribution-NonCommercial 4.0 International
+https://creativecommons.org/licenses/by-nc/4.0/
+Original recording unchanged. Included as selectable in-game music.
+
+"free" by pat102, from ELECTRONIC / TRANCE (Free Music Archive)
+https://freemusicarchive.org/music/pat102/electronic-trance/free-2/
+Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International
+https://creativecommons.org/licenses/by-nc-nd/4.0/
+Original recording unchanged. Player-selected radio playback.

@@ -1,5 +1,6 @@
 export function radio(button,notice){
-  const tracks=['Off','Altimeter','Switchback']
+  const tracks=['Off','Altimeter','Switchback','Trance — Heavenless','free — pat102']
+  const files=['','altimeter','switchback','heavenless-trance','pat102-free']
   const player=new Audio()
   player.loop=true
   player.preload='none'
@@ -28,7 +29,7 @@ export function radio(button,notice){
     index=(index+1)%tracks.length
     display('♫  '+tracks[index])
     if(index){
-      player.src='/assets/alps/'+tracks[index].toLowerCase()+'.mp3'
+      player.src='/assets/alps/'+files[index]+'.mp3'
       play()
     }else{
       player.removeAttribute('src')
