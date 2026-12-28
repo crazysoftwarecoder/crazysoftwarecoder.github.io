@@ -1,7 +1,8 @@
+import {wardrobe} from './styling.js'
 // Adapted Microsoft Rocketbox, Male_Adult_07 and Female_Party_01.
 // https://github.com/microsoft/Microsoft-Rocketbox (see rocketbox-license.txt)
 // Blender world-space bind positions and UVs are stored in ten-thousandths.
-// Five sparse local deformations retain the face and grip controls.
+// Sparse local deformations retain the face and grip controls.
 import * as T from './three.module.min.js'
 
 async function model(loader,name){
@@ -55,6 +56,7 @@ async function model(loader,name){
   })
   mesh.updateMatrixWorld(true)
   mesh.bind(new T.Skeleton(joint))
+  if(name==='rider')wardrobe(materials,joint[5],rest[5])
   return {mesh,rest,joint}
 }
 

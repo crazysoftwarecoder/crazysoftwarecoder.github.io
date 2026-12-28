@@ -6,6 +6,18 @@ function exposure(a){
   const kmh=Math.hypot(a.v,a.side)*3.6
   return T.MathUtils.clamp((kmh-60)/45,0,1.35)
 }
+// Keep the road ahead clear. Suppress the shutter on nearby cockpit
+// geometry, and taper it off towards the distant skyline in every view.
+const roadsideGLSL=`
+  float metres(float z){return .15/(1.-z*(1.-.15/770.));}
+  float roadside(vec2 uv,float d,float mode,float aspect){
+    float x=abs(uv.x-.5);
+    float weight=smoothstep(.205,.48,x)*(1.-smoothstep(27.,86.,d));
+    if(mode>.5)return weight*smoothstep(2.3,3.4,d);
+    float car=(1.-smoothstep(.17,.235,x*aspect))*(1.-smoothstep(.56,.67,uv.y));
+    return weight*(1.-car);
+  }
+`
 // Touch devices use a radial shutter, weighted toward the passing scenery.
 // Leave the car, cockpit and central sightline in focus.
 function edgeBlur(renderer,scene,camera,direct,motion,sun){
@@ -17,24 +29,29 @@ function edgeBlur(renderer,scene,camera,direct,motion,sun){
     vertexShader:`varying vec2 p;void main(){p=uv;gl_Position=vec4(position.xy,0.,1.);}`,
     fragmentShader:`
       ${sunlightGLSL}
+      ${roadsideGLSL}
       varying vec2 p;
       uniform float speed,mode,aspect;
       uniform sampler2D image,depthMap;
       void main(){
         vec2 radial=p-vec2(.5,.54);
-        float edge=smoothstep(.12,.52,length(radial*vec2(1.,.89)));
-        float road=1.-smoothstep(.60,.94,p.y);
-        float side=abs(radial.x);
-        float protect=(1.-smoothstep(.20,.28,side*clamp(aspect,.9,1.9)))*(1.-smoothstep(.48,.61,p.y));
-        if(mode>.5)protect=1.-smoothstep(mode>1.5?.53:.33,mode>1.5?.62:.45,p.y);
-        float weight=edge*road*(1.-protect);
-        vec2 v=radial*weight*speed*.048;
+        float z=texture2D(depthMap,p).r;
+        float d=metres(z);
+        float weight=roadside(p,d,mode,aspect);
+        vec2 v=radial*weight*speed*.039;
         vec3 c=texture2D(image,p).rgb;
         if(weight>.015&&speed>0.){
-          for(int i=1;i<8;i++)c+=texture2D(image,p-v*(float(i)/7.)).rgb;
-          c*=.125;
+          float total=1.;
+          for(int i=1;i<8;i++){
+            vec2 q=p-v*(float(i)/7.);
+            float sampleDepth=metres(texture2D(depthMap,q).r);
+            float w=1.-smoothstep(.13*d,.42*d,abs(sampleDepth-d));
+            c+=texture2D(image,q).rgb*w;
+            total+=w;
+          }
+          c/=total;
         }
-        gl_FragColor=vec4(c+sunlight(p,texture2D(depthMap,p).r),1.);
+        gl_FragColor=vec4(c+sunlight(p,z),1.);
         #include <colorspace_fragment>
       }`,
     depthTest:false,depthWrite:false
@@ -84,12 +101,12 @@ export function optics(renderer,scene,camera,mobile,sun){
     `,
     fragmentShader:`
       ${sunlightGLSL}
+      ${roadsideGLSL}
       uniform sampler2D worldColor,depthMap,scatter;
       uniform mat4 reprojection;
       uniform float shutter,cameraMode;
       uniform vec2 pixels;
       varying vec2 p;
-      float metres(float z){return .15/(1.-z*(1.-.15/770.));}
       // Paired depth samples reduce occlusion on smooth planes.
       float contact(vec2 delta,float d){
         float a=metres(texture2D(depthMap,p+delta).r);
@@ -106,15 +123,9 @@ export function optics(renderer,scene,camera,mobile,sun){
         if(z<.99998){
           vec4 old=reprojection*vec4(ndc,2.*z-1.,1.);
           vec2 shift=(old.xy/old.w-ndc)*.5*shutter;
-          // Exclude the player's car. Static-world reprojection would smear
-          // the body as if the camera drove through a parked vehicle.
-          vec2 centered=vec2(ndc.x*pixels.x/pixels.y,ndc.y);
-          float self=cameraMode>.5?1.-smoothstep(1.95,2.22,d):
-            (1.-smoothstep(.435,.52,abs(centered.x)))*(1.-smoothstep(-.20,-.04,centered.y))
-              *smoothstep(5.85,6.22,d)*(1.-smoothstep(11.5,12.6,d));
-          shift*=1.-self;
+          shift*=roadside(p,d,cameraMode,pixels.x/pixels.y);
           float reach=length(shift*pixels);
-          shift*=min(1.,min(36.,pixels.y*.037)/max(reach,.001));
+          shift*=min(1.,min(26.,pixels.y*.027)/max(reach,.001));
           if(reach>.65){
             vec3 trail=c;
             float sum=1.;

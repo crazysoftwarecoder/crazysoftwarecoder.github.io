@@ -234,6 +234,7 @@ export function boarding(body,side,{mesh,rest,joint}){
       const release=.55*gait+.29*stepOut+.55*react
       face[3]=clamp(release+(female?.29*seatedWeight:0),0,1)
       face[4]=clamp(release+(female?.4*seatedWeight:0),0,1)
+      if(female&&face.length>5)face[5]=clamp(a.v/30,0,1)*(.74+.13*sin(clock*6)+.08*sin(clock*11.7))+.12*gait
     }
     const stand=a.wreck==null?0:1-ease(t,.35,.69)
     rig.quaternion.copy(body.quaternion).invert().slerp(new T.Quaternion(),1-stand)
