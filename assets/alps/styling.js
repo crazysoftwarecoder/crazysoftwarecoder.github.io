@@ -1,6 +1,16 @@
 // Use undeformed body coordinates for the swimsuit piping. This keeps the
 // edges attached as the hips turn and the knees bend over the door sill.
 export function wardrobe([body,head,hair]){
+  // Skin moisture is anchored to the mesh, independent of camera motion.
+  const moisture=`
+    float humidity(vec2 p){
+      vec2 cell=floor(p);
+      vec2 offset=fract(sin(vec2(dot(cell,vec2(37.,17.)),dot(cell,vec2(91.,53.))))*351.42);
+      vec2 uv=fract(p)-.23-.54*offset;
+      float bead=1.-smoothstep(.035,.136,length(uv*vec2(1.28,.88)));
+      return bead*smoothstep(.43,.87,offset.x)*(1.-smoothstep(.22,.86,fwidth(p.y)));
+    }
+  `
   body.roughness=.68
   body.onBeforeCompile=shader=>{
     shader.vertexShader='varying vec3 bindPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
@@ -30,26 +40,34 @@ export function wardrobe([body,head,hair]){
       vec3 radial=vec3((abs(position.x)-axis.x)*sign(position.x),-.008,.79*(position.z-axis.y));
       objectNormal=normalize(mix(objectNormal,normalize(radial),max(upper,lower)));
     `)
-    shader.fragmentShader='varying vec3 bindPoint;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader=moisture+'varying vec3 bindPoint;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec3 c=diffuseColor.rgb;
-      vec3 skin=vec3(.61,.316,.188);
+      vec3 skin=vec3(.625,.288,.162);
+      float exposed=0.;
       float y=bindPoint.y,x=abs(bindPoint.x);
       float grain=dot(c,vec3(.299,.587,.114));
       vec3 white=vec3(.96,.976,1.)*(.84+.25*grain);
       if(y<.112){
         c*=vec3(.68,.54,.4);
-      }else if(y<.955){
-        float seam=.786+.125*smoothstep(.022,.181,x)-.04*smoothstep(.02,.113,bindPoint.z);
-        float rear=smoothstep(.015,.094,bindPoint.z);
-        float across=(x-.091)/.094;
-        float hem=.783+.045*across*across;
-        seam=mix(seam,hem,rear);
-        float edge=y-seam;
-        float crease=rear*(1.-smoothstep(.135,.19,x));
-        float shade=exp(-abs(edge+.003)*95.)*crease;
-        c=mix(skin*(.98+.045*grain),white,smoothstep(-.002,.002,edge));
-        c*=1.-.45*shade;
+      }else if(y<1.045 && x<.215){
+        // High-cut white one-piece with a narrow back strap, wider front,
+        // and continuous opaque coverage between the leg openings.
+        float rear=smoothstep(.015,.105,bindPoint.z);
+        float rise=smoothstep(.765,1.045,y);
+        float front=.018+.051*smoothstep(.804,.942,y)+.089*rise*rise*rise;
+        float strap=.011+.01*(1.-smoothstep(.78,.847,y))+.16*pow(rise,9.);
+        float edge=mix(front,strap,rear)-x;
+        float highHip=1.025-.038*smoothstep(.075,.195,x);
+        float aa=clamp(fwidth(edge),.001,.005);
+        float panel=smoothstep(-aa,aa,edge)*smoothstep(.789,.805,y);
+        float fabric=max(panel,smoothstep(highHip-.002,highHip+.002,y));
+        float crease=y-.783-.045*pow(abs(x-.091)/.094,2.);
+        float shade=rear*(1.-smoothstep(.135,.19,x))*exp(-abs(crease+.003)*87.);
+        float fold=rear*smoothstep(.79,.865,y)*(1.-smoothstep(.94,1.02,y))*exp(-x*62.);
+        exposed=1.-fabric;
+        c=mix(skin*(.96+.08*grain),white,fabric);
+        c*=1.-.38*shade-.26*fold;
       }else if(x<.209){
         float fabric=1.-smoothstep(.065,.174,c.r-c.b);
         // Keep the scoop edge continuous across the overlapping neckline meshes.
@@ -62,28 +80,29 @@ export function wardrobe([body,head,hair]){
           c=mix(c,neckline,blend*rim);
           fabric=mix(fabric,1.-rim,blend);
         }
+        exposed=1.-fabric;
         c=mix(c,white,fabric);
-      }
-      if(bindPoint.z>.07 && y>.77 && y<1.02){
-        float back=smoothstep(.07,.14,bindPoint.z)*smoothstep(.84,.895,y)
-          *(1.-smoothstep(.925,1.02,y));
-        float width=clamp(abs(dFdx(bindPoint.x))*.62,.0035,.008);
-        float stitch=1.-smoothstep(.001,.001+width,x);
-        float fold=exp(-x*75.);
-        float edge=1.-smoothstep(.0,.004,abs(x-.007));
-        c=mix(c,vec3(.94,.955,.98),back*.62);
-        c*=1.+back*(.07*edge-.43*fold-.28*stitch);
-      }
-      diffuseColor.rgb=c;
+      }else exposed=1.;
+      vec2 region=vec2(bindPoint.x+.52*bindPoint.z,y);
+      float dew=humidity(region*76.);
+      float film=.5+.25*sin(y*47.+x*14.)+.25*cos(x*59.-bindPoint.z*19.);
+      diffuseColor.rgb=c*mix(vec3(1.),vec3(1.06,.975,.94)+.085*dew,exposed);
+    `).replace('#include <roughnessmap_fragment>',`
+      #include <roughnessmap_fragment>
+      roughnessFactor=mix(roughnessFactor,.41-.124*film-.115*dew,exposed);
+    `).replace('#include <opaque_fragment>',`
+      float grazing=1.-max(0.,dot(normal,normalize(vViewPosition)));
+      outgoingLight+=vec3(1.,.82,.65)*exposed*pow(grazing,3.)*(.035+.065*film+.065*dew);
+      #include <opaque_fragment>
     `)
   }
-  head.roughness=.58
+  head.roughness=.42
   head.onBeforeCompile=shader=>{
     shader.vertexShader='varying float smile;\n'+shader.vertexShader.replace('#include <morphtarget_vertex>',`
       #include <morphtarget_vertex>
       smile=clamp(morphTargetInfluences[1],0.,1.);
     `)
-    shader.fragmentShader='varying float smile;\n'+shader.fragmentShader
+    shader.fragmentShader=moisture+'varying float smile;\n'+shader.fragmentShader
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec2 lip=(vMapUv-vec2(.499,.594))/vec2(.055,.022);
@@ -101,6 +120,11 @@ export function wardrobe([body,head,hair]){
       diffuseColor.rgb*=mix(vec3(1.),vec3(1.14,.89,.88),1.-smoothstep(.1,1.,length(blush)));
       vec2 brow=(abs(vMapUv-vec2(.5,.757))-vec2(.071,0.))/vec2(.05,.019);
       diffuseColor.rgb*=1.-.27*(1.-smoothstep(.55,1.,length(brow)));
+      float dew=humidity(vMapUv*47.);
+      diffuseColor.rgb*=vec3(1.065,.977,.925)+.052*dew;
+    `).replace('#include <roughnessmap_fragment>',`
+      #include <roughnessmap_fragment>
+      roughnessFactor-=.095*dew+.06*smoothstep(.55,.78,vMapUv.y);
     `)
   }
   hair.roughness=.47
