@@ -9,9 +9,9 @@ export function flowingHair(head){
   const {sin,cos,PI}=Math
   const segments=22
   for(let lock=0;lock<65;lock++){
-    const angle=(lock/64-.5)*4.62+.05
+    const angle=(lock/64-.5)*4.72-.01
     const phase=random()*PI*2
-    const length=.285+random()*.099-.034*sin(angle)
+    const length=.255+random()*.091-.03*sin(angle)
     const tone=random()
     const loose=lock%5===0
     for(let j=0;j<9;j++){
@@ -19,20 +19,20 @@ export function flowingHair(head){
       const side=sin(a),back=cos(a)
       const radius=.087+random()*.012
       const depth=radius+.025
-      const wave=phase+.22*random()
+      const wave=.44*phase+1.1*sin(angle*4.)+.21*random()
       const len=length*(.76+.29*random())
       const flyaway=j===8||loose
       const width=flyaway?.00052:j<2?.00255:.00125
-      const sway=flyaway?.014:.009
-      const tint=new T.Color(0x653820).lerp(new T.Color(0xffd697),.12+.4*tone+.47*random())
+      const sway=flyaway?.018:.012
+      const tint=new T.Color(0x653820).lerp(new T.Color(0xffdaa9),.12+.4*tone+.47*random())
       for(let k=0;k<=segments;k++){
         const t=k/segments,root=Math.min(1,t*4)
         const r=.10+.90*Math.sin(Math.min(1,t*7)*PI/2)
-        const x=side*radius*r+t*(side*.021-.01)+root*sway*sin(wave+t*10)
+        const x=side*radius*r+t*(side*.021-.01)+root*sway*sin(wave+t*11)+side*.008*root*sin(t*9)
         const y=.235-.101*root**1.85-len*t
         const z=back*depth*r+.015+t*(back*.07+.012)+root*sway*cos(t*13+wave)
-        const w=width*(1+.63*(1-root))*(1-t*t)*(.81+.18*cos(t*9+wave))
-        const shade=(.056+.34*root)*(.86+.14*sin(t*19+phase))
+        const w=width*(1+.35*(1-root))*(1-t*t)*(.81+.18*cos(t*9+wave))
+        const shade=(.026+.29*root*root)*(.86+.14*sin(t*19+phase))
         const i=positions.length/3
         for(const edge of [-1,1]){
           positions.push(x+w*edge*(.86+.14*back),y,z-w*edge*side)
@@ -44,26 +44,68 @@ export function flowingHair(head){
       }
     }
   }
+  // Face-framing locks follow a shallow S curve ahead of the ears.
+  for(const side of [-1,1])for(let j=0;j<74;j++){
+    const phase=random()*2.8,depth=random()*.026
+    const len=.23+.08*random()
+    const width=.00045+.0018*random()
+    const color=new T.Color(0x703c22).lerp(new T.Color(0xe5ba80),random())
+    for(let k=0;k<=segments;k++){
+      const t=k/segments
+      const x=side*(.003+.088*(1-Math.exp(-t*6.))+.011*sin(t*9.+phase)-.005*t)
+      const y=.198+.029*sin(6.5*t)-len*t
+      const z=-.132+depth+.037*t+.032*t*cos(8*t+phase)
+      const shade=(.072+.33*t)*(.84+.16*cos(12*t+phase))
+      const i=positions.length/3
+      for(const edge of [-1,1]){
+        positions.push(x+edge*width*(1-t),y,z)
+        colors.push(color.r*shade,color.g*shade,color.b*shade)
+        guides.push(t,phase,len,side)
+        fibres.push(edge,-.8)
+      }
+      if(k)indices.push(i-2,i-1,i,i,i-1,i+1)
+    }
+  }
+  // A continuous dark underlayer keeps daylight from flashing between the
+  // individual highlights at the part when the head turns.
+  for(const side of [-1,1]){
+    for(let j=0;j<=30;j++){
+      const q=j/30, fringe=Math.exp(-q*12)
+      const fullness=Math.sqrt(1-Math.pow((q-.5)*1.66,2))
+      for(let k=0;k<=14;k++){
+        const t=k/14,arc=1.75*t
+        const y=.137+(.1*fullness-.014*fringe)*cos(arc)+.008*sin(arc*1.68)-.02*t*t
+        const z=(-.132+.259*q)*(1-.13*t)+.012*t-.012*fringe*sin(arc)
+        const i=positions.length/3
+        positions.push(.008*(1-t)+side*((.093*fullness+.019*fringe)*sin(arc)+.009*t),y,z)
+        const shade=.75+.24*cos(37.*q+arc)
+        colors.push(.115*shade,.058*shade,.029*shade)
+        guides.push(.095*t,1.2,.065,side)
+        fibres.push(0,2+t)
+        if(k&&j)indices.push(i-16,i-1,i,i-16,i,i-15)
+      }
+    }
+  }
   // Sweep short, overlapping strands from an offset part over the scalp.
   // Their widths run along the part, perpendicular to the longer side locks.
   for(const side of [-1,1])for(let strand=0;strand<152;strand++){
     const q=(strand+random())/152
-    const z0=-.147+.276*q
+    const z0=-.131+.26*q
     const fullness=Math.sqrt(1-Math.pow((q-.5)*1.66,2))
-    const fringe=Math.exp(-q*15)
-    const height=.094*fullness+random()*.006-.023*fringe
+    const fringe=Math.exp(-q*12)
+    const height=.101*fullness+random()*.008-.014*fringe
     const reach=.093*fullness+random()*.009+.021*fringe
     const width=.0016+random()*.0021
-    const hue=new T.Color(0x59311a).lerp(new T.Color(0xffdca0),.2+.74*random())
+    const hue=new T.Color(0x331f15).lerp(new T.Color(0xeeb780),.2+.74*random())
     const phase=random()*6.28
     const lift=.010+.008*random()-.010*fringe
     for(let k=0;k<=16;k++){
       const t=k/16,arc=1.83*t
-      const part=.012*(1-t)-side*.003*(1-t)
+      const part=.008*(1-t)-side*.003*(1-t)
       const x=part+side*(reach*sin(arc)+.011*t)
       const y=.137+height*cos(arc)+lift*sin(arc*1.68)-.02*t*t
       const z=z0*(1-.13*t)+.004*sin(phase+t*4)+.012*t-.012*fringe*sin(arc)
-      const tone=(.092+.39*sin(2.69*t))*(.84+.16*cos(phase+t*6))
+      const tone=(.083+.24*sin(2.69*t))*(.84+.16*cos(phase+t*6))
       const i=positions.length/3
       for(const edge of [-1,1]){
         const spread=width*(1-t*t)*edge
@@ -117,12 +159,12 @@ export function flowingHair(head){
       float sheen=exp(-19.*alignment*alignment);
       float facing=dot(normalMatrix*vec3(guide.w,.45,fibre.y),light);
       if(swept)facing=dot(normalMatrix*vec3(guide.w*sin(arc),cos(arc),-.22),light);
-      float lit=smoothstep(-.58,.9,facing);
+      float lit=smoothstep(-.78,.94,facing);
       float scatter=pow(1.-abs(dot(tangent,viewDir)),2.);
-      strand=vec3(fibre.x,p+t*2.,(.028+.22*sheen+.15*scatter)*lit*lit*smoothstep(.025,.24,t));
+      strand=vec3(fibre.x,p+t*2.,(.016+.15*sheen+.095*scatter)*lit*lit*smoothstep(.025,.24,t));
       vColor.rgb*=vec3(1.,.91,.79)*(.45+.55*lit+.19*sin(17.*t+p+air*bend));
       if(swept)strand.z=.145*sheen*lit;
-      vColor.rgb+=vec3(.15,.092,.048)*sheen*(.23+lit)*smoothstep(0.,.15,t);
+      vColor.rgb+=vec3(.105,.066,.035)*sheen*(.23+lit)*smoothstep(0.,.15,t);
     `)
   }
   const strands=new T.Mesh(g,m)

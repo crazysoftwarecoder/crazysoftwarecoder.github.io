@@ -1,6 +1,49 @@
 import {surfaceDetail} from './portrait.js'
-// Use undeformed body coordinates for the swimsuit piping. This keeps the
-// edges attached as the hips turn and the knees bend over the door sill.
+// Distances are measured in the unposed mesh so seams and hardware stay
+// attached during the handoff, walk, and transition into the seat.
+const tailoring=`
+  float bandAt(float d,float w){
+    float aa=max(.00055,fwidth(d)*.64);
+    return 1.-smoothstep(w-aa,w+aa,abs(d));
+  }
+  vec3 indigo(vec3 p,float hem,float waist){
+    float x=abs(p.x),y=p.y;
+    float back=smoothstep(.012,.085,p.z);
+    float fly=x-.016;
+    float belt=y-waist;
+    float insideLeg=y-hem;
+    float sideSeam=p.z-.025;
+    float pocket=belt+.046+.048*smoothstep(.075,.167,x);
+    float rear=max(abs(x-.099)-.057,abs(belt+.113+.018*smoothstep(.0,.057,abs(x-.099)))-.054);
+    float seam=mix(max(-x+.074,pocket),rear,back);
+    float stitch=bandAt(sideSeam,.0025)+bandAt(belt+.032,.0016);
+    stitch+=mix(bandAt(fly,.0014)*smoothstep(-.139,-.104,belt),bandAt(x,.0035),back);
+    stitch+=bandAt(seam,.0017)*smoothstep(.067,.084,x)*(1.-back)+bandAt(rear,.0017)*back;
+    float cuff=1.-smoothstep(.035,.038,insideLeg);
+    float wash=sin(76.*y+4.*sin(14.*p.x)+p.z*33.);
+    float fold=sin(213.*y+3.*sin(p.z*33.+x*20.)+x*46.);
+    float fade=smoothstep(.0,.074,x)*(1.-smoothstep(.13,.19,x));
+    vec3 dye=mix(vec3(.021,.051,.105),vec3(.11,.191,.289),.21+.52*fade+.073*wash+.065*fold);
+    dye*=1.-.22*smoothstep(-.034,-.031,belt);
+    dye=mix(dye,vec3(.149,.236,.33)*(.9+.11*wash),cuff);
+    dye*=1.-.44*bandAt(insideLeg-.038,.0027);
+    dye*=1.-.49*min(stitch,1.);
+    float loops=bandAt(x-.066,.006)*smoothstep(-.043,-.04,belt);
+    dye=mix(dye,vec3(.062,.126,.221),loops);
+    float thread=bandAt(belt+.026,.0008)+bandAt(belt+.006,.0008)+bandAt(insideLeg-.008,.001);
+    thread+=bandAt(sideSeam-.005,.00085)+back*bandAt(rear+.005,.0012);
+    dye+=vec3(.25,.134,.043)*min(thread,1.)*(.66+.34*sin(870.*(p.x+p.z+y)));
+    // Diagonal cotton twill with softer whisker creases over the lap.
+    float warp=dot(p,vec3(980.,625.,810.));
+    float worn=sin(230.*belt+39.*x+3.5*sin(48.*x));
+    dye*=1.+.10*sin(warp)*(1.-smoothstep(.9,3.,fwidth(warp)));
+    dye+=vec3(.031,.044,.059)*pow(max(0.,worn),4.)*fade*(1.-back)*exp(-abs(belt+.11)*17.);
+    dye*=1.-.21*bandAt(belt+.033,.004);
+    float brass=bandAt(length(vec2(x,belt+.016)),.009)*(1.-back);
+    brass+=bandAt(length(vec2(x-.14,pocket)),.004)*(1.-back);
+    return mix(dye,vec3(.73,.39,.14),min(brass,1.));
+  }
+`
 export function wardrobe([body,head,hair]){
   // Skin moisture is anchored to the mesh, independent of camera motion.
   const moisture=`
@@ -16,16 +59,10 @@ export function wardrobe([body,head,hair]){
   body.onBeforeCompile=shader=>{
     shader.vertexShader='varying vec3 bindPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
-      // Recess the lower edge of each leg opening before the hip bones rotate.
-      float across=(abs(position.x)-.091)/.094;
-      float hem=.783+.045*across*across;
-      float crease=smoothstep(.038,.117,position.z)*(1.-smoothstep(.14,.195,abs(position.x)));
-      transformed.z-=.009*crease*exp(-pow(abs(position.y-hem)/.025,2.));
       bindPoint=position;
-      // Shape the center-back seam before the pose and stride morphs.
-      float gather=smoothstep(.105,.175,position.z)*smoothstep(.8,.865,position.y)
-        *(1.-smoothstep(.925,1.014,position.y));
-      transformed.z-=.023*gather*exp(-abs(position.x)*66.);
+      float hem=.695+.022*smoothstep(.04,.18,abs(position.x));
+      float cuff=smoothstep(hem-.016,hem,position.y)*(1.-smoothstep(hem+.036,hem+.051,position.y));
+      transformed+=normal*.004*cuff;
     `).replace('#include <beginnormal_vertex>',`
       #include <beginnormal_vertex>
       // Blend normals across the old waistband without flattening the fold.
@@ -41,39 +78,41 @@ export function wardrobe([body,head,hair]){
       vec3 radial=vec3((abs(position.x)-axis.x)*sign(position.x),-.008,.79*(position.z-axis.y));
       objectNormal=normalize(mix(objectNormal,normalize(radial),max(upper,lower)));
     `)
-    shader.fragmentShader=surfaceDetail+moisture+'varying vec3 bindPoint;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader=surfaceDetail+tailoring+moisture+'varying vec3 bindPoint;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec3 c=diffuseColor.rgb;
-      vec3 skin=vec3(.587,.264,.15);
+      vec3 skin=vec3(.545,.251,.143);
       float exposed=0.;
       float y=bindPoint.y,x=abs(bindPoint.x);
       float grain=dot(c,vec3(.299,.587,.114));
       vec3 white=vec3(.96,.976,1.)*(.84+.25*grain);
+      float waist=.991+.035*smoothstep(.02,.176,x)+.01*smoothstep(.026,.128,bindPoint.z);
+      float hem=.695+.022*smoothstep(.04,.18,x);
+      float front=1.-smoothstep(-.094,-.003,bindPoint.z);
+      float tie=exp(-x*24.)*front;
+      float edge=1.151+.022*tie+.004*sin(49.*bindPoint.x);
       if(y<.112){
-        c*=vec3(.68,.54,.4);
-      }else if(y<1.045 && x<.215){
-        // High-cut white one-piece with a narrow back strap, wider front,
-        // and continuous opaque coverage between the leg openings.
-        float rear=smoothstep(.015,.105,bindPoint.z);
-        float rise=smoothstep(.765,1.045,y);
-        float front=.018+.051*smoothstep(.804,.942,y)+.089*rise*rise*rise;
-        float strap=.011+.01*(1.-smoothstep(.78,.847,y))+.16*pow(rise,9.);
-        float edge=mix(front,strap,rear)-x;
-        float highHip=1.025-.038*smoothstep(.075,.195,x);
-        float aa=clamp(fwidth(edge),.001,.005);
-        float panel=smoothstep(-aa,aa,edge)*smoothstep(.789,.805,y);
-        float fabric=max(panel,smoothstep(highHip-.002,highHip+.002,y));
-        float crease=y-.783-.045*pow(abs(x-.091)/.094,2.);
-        float shade=rear*(1.-smoothstep(.135,.19,x))*exp(-abs(crease+.003)*87.);
-        float fold=rear*smoothstep(.79,.865,y)*(1.-smoothstep(.94,1.02,y))*exp(-x*62.);
-        exposed=1.-fabric;
-        c=mix(skin*(.96+.08*grain),white,fabric);
-        c*=1.-.38*shade-.26*fold;
+        float strap=bandAt(bindPoint.z+.032,.027)+bandAt(y-.078,.01);
+        c=mix(skin,white,min(strap,1.));
+        c=mix(vec3(.064,.033,.018),c,smoothstep(.014,.017,y));
+        exposed=y>.018?1.-min(strap,1.):0.;
+      }else if(y<1.176 && x<.226){
+        vec3 tint=skin*(.972+.09*grain);
+        float seam=smoothstep(hem-.002,hem+.001,y)*(1.-smoothstep(waist-.001,waist+.001,y));
+        float navel=length(vec2(bindPoint.x,(y-1.04)*.68));
+        tint*=1.-front*(.49*exp(-navel*140.)+.079*exp(-x*36.));
+        tint*=1.-.19*exp(-abs(edge-y)*84.)-.18*exp(-abs(y-waist)*103.)-.11*exp(-abs(y-hem)*75.);
+        vec3 denim=indigo(bindPoint,hem,waist);
+        c=mix(tint,denim,seam);
+        float fabric=smoothstep(edge-.001,edge+.001,y);
+        float ripple=sin(285.*(y-edge)+sin(61.*x)*1.8);
+        c=mix(c,white*(.81+.137*ripple-.23*bandAt(y-edge-.007,.0016)),fabric);
+        exposed=1.-max(fabric,seam);
       }else if(x<.209){
         float fabric=1.-smoothstep(.065,.174,c.r-c.b);
         // Keep the scoop edge continuous across the overlapping neckline meshes.
         if(y>1.19 && y<1.43 && bindPoint.z<.0 && x<.116){
-          float edge=1.258+.076*pow(x/.11,1.72);
+          float edge=1.299+.049*pow(x/.11,1.72);
           float rim=smoothstep(edge-.0015,edge+.0015,y);
           float blend=(1.-smoothstep(.072,.115,x))*(1.-smoothstep(1.395,1.43,y));
           float shade=exp(-pow(x/.016,2.))*(1.-smoothstep(1.26,1.326,y));
@@ -82,7 +121,8 @@ export function wardrobe([body,head,hair]){
           fabric=mix(fabric,1.-rim,blend);
         }
         exposed=1.-fabric;
-        c=mix(c,white,fabric);
+        float folds=sin(263.*length(vec2(.57*x,y-1.163))+1.7*sin(45.*x-28.*y));
+        c=mix(c,white*(.91+.142*folds*exp(-abs(y-1.17)*24.)),fabric);
       }else{
         exposed=1.;
         // Keep knuckle shading while matching the hands to the forearms.
@@ -101,7 +141,11 @@ export function wardrobe([body,head,hair]){
       outgoingLight*=1.+mix(.11*weave,.08*pores(vMapUv*.51),exposed);
       outgoingLight+=warmEdge(normal,normalize(vViewPosition))*mix(.55,.32,exposed);
       float collar=smoothstep(1.27,1.395,bindPoint.y);
-      outgoingLight+=exposed*c*mix(vec3(.19,.145,.12),vec3(.07,.05,.035),collar);
+      outgoingLight+=exposed*c*mix(vec3(.167,.127,.108),vec3(.07,.05,.035),collar);
+      // Soft occlusion from the collar and the shadow beneath each cuff.
+      float underArm=smoothstep(.116,.162,x)*(1.-smoothstep(.17,.227,x));
+      outgoingLight*=1.-.16*underArm*exp(-abs(y-1.29)*21.);
+      outgoingLight*=1.-.11*front*exp(-abs(y-edge)*58.);
       float grazing=1.-max(0.,dot(normal,normalize(vViewPosition)));
       outgoingLight+=vec3(1.,.82,.65)*exposed*pow(grazing,3.)*(.035+.065*film+.065*dew);
       float joinSkin=smoothstep(1.32,1.368,bindPoint.y)*(1.-smoothstep(.07,.106,abs(bindPoint.x)));
@@ -129,7 +173,7 @@ export function wardrobe([body,head,hair]){
       float mouth=(1.-smoothstep(open,open+.08,abs(y)))*smoothstep(.02,.12,open);
       float edge=smoothstep(-.29,-.19,y+.045*cos(27.*x));
       float enamel=(.91+.09*cos(25.*x))*edge*(1.-smoothstep(.23,.36,y))*(1.-smoothstep(.42,.88,x));
-      diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.112,.028,.022),vec3(.54,.505,.47),enamel),mouth);
+      diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.112,.028,.022),vec3(.59,.545,.49),enamel),mouth);
       vec2 blush=(abs(vMapUv-vec2(.5,.657))-vec2(.095,0.))/vec2(.066,.047);
       diffuseColor.rgb*=mix(vec3(1.),vec3(1.025,.975,.98),1.-smoothstep(.1,1.,length(blush)));
       vec2 brow=(abs(vMapUv-vec2(.5,.757))-vec2(.071,0.))/vec2(.05,.019);
@@ -142,7 +186,8 @@ export function wardrobe([body,head,hair]){
       roughnessFactor-=.095*dew+.06*smoothstep(.55,.78,vMapUv.y);
     `)
   }
-  hair.roughness=.47
+  hair.roughness=.76
   hair.emissive.setHex(0x100702)
-  hair.color.setRGB(.68,.52,.41)
+  hair.envMapIntensity=.3
+  hair.color.setRGB(.35,.24,.18)
 }

@@ -40,6 +40,32 @@ export function boarding(body,side,{mesh,rest,joint,expression}){
     o.scale.set(w,h,d)
     return o
   }
+  if(female){
+    const gold=new T.MeshStandardMaterial({color:0xf8ca80,metalness:.83,roughness:.24})
+    // The bracelets follow the forearm bones, independent of finger poses.
+    for(const [arm,count] of [[7,1],[13,4]]){
+      const axis=rest[arm+1].clone().sub(rest[arm])
+      for(let i=0;i<count;i++){
+        const bangle=add(joint[arm],new T.TorusGeometry(.032+(i%2)*.002,.0025,7,24),gold)
+        bangle.position.copy(axis).multiplyScalar(.91-i*.033)
+        bangle.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),axis.clone().normalize())
+        bangle.rotateX(.065*sin(3.9*i))
+      }
+    }
+    const cotton=cloth(0xe2dbd1)
+    const tie=new T.Group()
+    joint[2].add(tie)
+    tie.position.set(0,-.007,-.117)
+    oval(tie,cotton,0,0,0,.022,.014,.013).rotation.z=-.31
+    oval(tie,cloth(0xf7f3ed),0,-.002,-.006,.011,.018,.011).rotation.z=.29
+    for(const s of [-1,1]){
+      const tail=new T.CatmullRomCurve3([xyz(0,0,.008),xyz(s*.012,-.012,-.006),
+        xyz(s*.017,-.026,-.012),xyz(s*.018,-.038+s*.01,-.006)])
+      const fold=add(tie,new T.TubeGeometry(tail,10,.009,7,false),cotton)
+      fold.scale.set(1.07,1,.57)
+      fold.rotation.z=.24
+    }
+  }
   function curve(keys){
     // Time-weighted cubic Hermite interpolation avoids a full stop at
     // every intermediate pose. Duplicate keys keep planted feet fixed.
@@ -226,6 +252,7 @@ export function boarding(body,side,{mesh,rest,joint,expression}){
     const posing=passing*(1-reset)
     const turn=ease(photo,.84,2.13)*(1-ease(photo,4.6,5.99))
     const second=ease(photo,3.22,3.85)
+    const pivotWeight=female?posing*second:0
     const raise=ease(photo,1.85,2.69)*(1-ease(photo,4.22,4.78))
     // Four alternating steps to the shooting mark, then retrace them.
     const travel=photo>=photoDuration?0:4*(clamp((photo-.87)/1.76,0,1)-clamp((photo-4.36)/1.74,0,1))
@@ -274,10 +301,10 @@ export function boarding(body,side,{mesh,rest,joint,expression}){
         -.006*lookDown+.002*next*pose+.0008*sin(now*2.4),
         pose*(.0028*first+.004*next)+posing*(.0035*between+.002*smile-.0015*lookDown))
       face[0]=Math.max(flinch,photoBlink,blink*(1-ready),beat(q,female?.164:.186,female?.18:.202,female?.209:.231))
-      face[1]=posing*(female?.26+.74*smile:.24+.24*lookDown)+
+      face[1]=posing*(female?.17+.62*smile:.24+.24*lookDown)+
         pose*((female?.35:.49)+.59*first+.72*next)+seatedWeight*(mode==='exit'?0:.13)
       face[2]=mode==='exit'?(.56*ease(now,.21,.54)+.39*react)*(1-.36*glance):0
-      const release=.55*gait+.29*stepOut+.55*react
+      const release=.55*gait+.29*stepOut+.55*react+(female?.85*posing*ease(photo,.81,1.32):0)
       face[3]=clamp(release+(female?.29*seatedWeight:0),0,1)
       face[4]=clamp(release+(female?.4*seatedWeight:0),0,1)
       if(female&&face.length>=8){
@@ -302,7 +329,9 @@ export function boarding(body,side,{mesh,rest,joint,expression}){
         }else if(!dt&&mode==='drive')pressure=target
         if(mode==='enter')pressure=0
         const drift=pressure*(.059*sin(windPhase)+.028*sin(windPhase*1.71)-clamp(.004*a.ay+.006*a.side,-.078,.078))
-        hair(Math.sqrt(pressure),windPhase,drift+.013*gait*sin(phase))
+        // The tips lag the shoulder turn and settle after the second pose.
+        const follow=mode==='enter'?.024*(second-ease(photo,3.38,4.02))-.009*sin(photo*4)*posing:0
+        hair(Math.sqrt(pressure),windPhase,drift+follow+.013*gait*sin(phase))
       }
     }
     const stand=a.wreck==null?0:1-ease(t,.35,.69)
@@ -312,7 +341,9 @@ export function boarding(body,side,{mesh,rest,joint,expression}){
       hip.lerp(xyz(1.61,.91+.014*sin(stepOut*PI*3),-.46),stepOut)
       top.lerp(xyz(1.61-.04*react,1.49+.007*sin(after*4),-.51-.036*react),stepOut)
     }
-    const yaw=(female?posing*(.39-.48*second):turn*(angleToCar-.19))+(stepOut?1.32-.39*stepOut:join?approachYaw(walk)+PI*2:1.32*(1-ease(t,.09,.24))+.76*(ease(t,.29,.42)-ease(t,.45,.64))-.41*(ease(t,.61,.74)-ease(t,.76,.955)))
+    const portraitYaw=female?posing*(.25+.92*second):turn*(angleToCar-.19)
+    const yaw=portraitYaw+(stepOut?1.32-.39*stepOut:join?approachYaw(walk)+PI*2:
+      1.32*(1-ease(t,.09,.24))+.76*(ease(t,.29,.42)-ease(t,.45,.64))-.41*(ease(t,.61,.74)-ease(t,.76,.955)))
     const facing=new T.Quaternion().setFromAxisAngle(up,yaw*side)
     const twist=.105*cos(phase)*gait
     const hipsFacing=facing.clone().multiply(new T.Quaternion().setFromAxisAngle(up,-side*twist))
@@ -322,7 +353,7 @@ export function boarding(body,side,{mesh,rest,joint,expression}){
       center.add(xyz(.031*sin(phase)*gait,.029*gait*sin(phase)**2-.032*gait,0).applyQuaternion(facing))
       center.x+=side*pose*(female?.032:-.016)*change
       center.y+=pose*(.006*sin(q*22)+.008)
-      if(female)center.x+=posing*(.059-.097*second)
+      if(female)center.x+=posing*(.039-.052*second)
       else{
         center.addScaledVector(offset,retreat)
         center.y-=.027*Math.sin(travel*PI)**2
@@ -330,6 +361,10 @@ export function boarding(body,side,{mesh,rest,joint,expression}){
       hip.lerp(center,join)
       top.lerp(center.clone().add(xyz(-.06*pose,.588+.007*sin(q*16),-.053*gait-.027*pose)
         .applyQuaternion(facing)),join)
+    }
+    if(female){
+      top.x+=.047*pivotWeight
+      top.z-=.012*pivotWeight
     }
     if(female){hip.y-=.004*(1-ease(t,.44,.68));top.y-=.022*(1-ease(t,.44,.68))}
     // Keep both knees within their reach through heel strike and toe-off.
@@ -345,6 +380,11 @@ export function boarding(body,side,{mesh,rest,joint,expression}){
         const lift=sin(PI*f)
         toe=lift*(-.44*cos(PI*f)-.14)
         planted.y+=lift*(.087+.015*cos(PI*f))
+        if(female&&posing){
+          const pivot=posing*ease(photo,index?3.15:3.39,index?3.56:3.84)
+          planted.lerp(approach(0).setY(.088).add(xyz(.094*sign,0,.067*sign).applyQuaternion(facing)),pivot)
+          planted.y+=.028*sin(PI*pivot)
+        }
         if(!female&&travel>0){
           const advance=index?ease(travel,1,2)*.625+ease(travel,3,4)*.375:ease(travel,0,1)*.375+ease(travel,2,3)*.625
           const pivot=index?ease(travel,1,2):ease(travel,0,1)
@@ -355,7 +395,7 @@ export function boarding(body,side,{mesh,rest,joint,expression}){
           angle=strideAngle
         }
         foot.lerp(planted,join)
-        if(female||!travel)angle+=join*(2*PI+from.yaw+(to.yaw-from.yaw)*swing-angle)
+        if(female||!travel)angle+=join*(2*PI+from.yaw+(to.yaw-from.yaw)*swing-angle)+.97*pivotWeight
       }
       if(stepOut){
         // Three short steps clear the open door. The inside foot supports
@@ -407,11 +447,11 @@ export function boarding(body,side,{mesh,rest,joint,expression}){
       head.rotation.z=side*(.076+.105*change)*pose
       head.rotation.x+=pose*.037*sin(22*q+side)+posing*.024*sin(4*photo+side)
       if(posing){
-        const gaze=female?.51-.045*second:-.44-(angleToCar-.44)*turn
+        const gaze=female?.51+.056*second:-.44-(angleToCar-.44)*turn
         const delta=gaze-head.rotation.y
         head.rotation.y+=Math.atan2(sin(delta),cos(delta))*posing
-        head.rotation.x+=posing*(female?.086-.095*second:-.33+.30*raise)
-        head.rotation.z+=posing*(female?.075-.19*second:.04)
+        head.rotation.x+=posing*(female?.086-.051*second:-.33+.30*raise)
+        head.rotation.z+=posing*(female?.075-.218*second:.04)
       }
       head.quaternion.slerp(neutral,1-join)
     }
@@ -461,10 +501,10 @@ export function boarding(body,side,{mesh,rest,joint,expression}){
         if(female){
           if(sign===1){
             goal.lerp(meet.clone().add(new T.Vector3(.025,-.055,.016)),passing)
-            const hand=hip.clone().add(new T.Vector3(.168,-.007,-.076))
-            hand.lerp(head.position.clone().add(new T.Vector3(.12,.045,-.011)),second)
+            const hand=hip.clone().add(new T.Vector3(.244,-.011,-.104))
+            hand.lerp(hip.clone().add(xyz(.254,-.119,.154).applyQuaternion(facing)),second)
             goal.lerp(hand,ease(photo,.69,1.43))
-          }else goal.lerp(hip.clone().add(new T.Vector3(-.21,-.12+.128*second,-.06)),posing)
+          }else goal.lerp(hip.clone().add(xyz(-.267,-.132,-.076).applyQuaternion(facing)),posing)
           goal.lerp(hip.clone().add(new T.Vector3(sign*.25,-.123,-.056)),reset)
         }else{
           const palm=top.clone().add(xyz(.085*sign,-.345+.35*raise,-.30-.13*raise).applyQuaternion(facing))

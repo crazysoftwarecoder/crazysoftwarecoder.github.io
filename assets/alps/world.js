@@ -638,8 +638,8 @@ export async function world(canvas){
       // Cut to the handset for the second portrait, looking past his hands.
       if(photo>=3.28&&photo<4.18){
         camera.position.copy(point(s+4.18,a.x-.51,1.55))
-        camera.lookAt(point(s+2.93,a.x+.20,tall?.943:1.40))
-        camera.fov=tall?75:41
+        camera.lookAt(point(s+2.93,a.x+.20,tall?.943:1.284))
+        camera.fov=tall?75:49
       }
       camera.position.lerp(chase,blend)
       camera.quaternion.slerp(rotation,blend)

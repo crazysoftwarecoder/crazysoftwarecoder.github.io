@@ -32,6 +32,19 @@ async function model(loader,name){
     joints.push(...vertices.slice(k+5,k+9))
     weights.push(...vertices.slice(k+9,k+13))
   }
+  // Keep the brow arch relaxed while preserving the eyelid vertices.
+  if(name==='rider')for(const i of new Set(indices[1])){
+    const u=Math.abs(uv[2*i]-.5),v=uv[2*i+1]
+    const arch=Math.exp(-(((v-.768)/.038)**2+((u-.085)/.066)**2))
+    uv[2*i+1]+=.008*arch*Math.min(1,(u-.047)/.032)
+  }
+  // Tailor the upper silhouette to the cotton top.
+  if(name==='rider')for(const i of new Set(indices[0])){
+    const x=Math.abs(pos[3*i]),y=pos[3*i+1],z=pos[3*i+2]
+    const panel=T.MathUtils.smoothstep(y,1.13,1.195)*(1-T.MathUtils.smoothstep(y,1.28,1.38))*
+      (1-T.MathUtils.smoothstep(x,.135,.185))
+    pos[3*i+2]+=Math.max(0,-z-.095)*panel*.37
+  }
   // Tuck the lower neck under the bodice as the clavicle bends.
   if(name==='rider')for(const i of new Set(indices[1])){
     const y=pos[i*3+1]
@@ -39,6 +52,14 @@ async function model(loader,name){
     const overlap=(1-T.MathUtils.smoothstep(y,1.39,1.414))*(1-T.MathUtils.smoothstep(x,.068,.1))
     pos[i*3+1]-=.007*overlap
     pos[i*3+2]-=.003*overlap
+  }
+  // Tuck the old cap below the swept part, blending into the hairline.
+  if(name==='rider')for(const group of [indices[1],indices[2]]){
+    for(const i of new Set(group)){
+      const root=T.MathUtils.smoothstep(pos[3*i+1],1.673,1.717)
+      pos[3*i+1]-=.013*root
+      pos[3*i+2]+=(.056-pos[3*i+2])*.096*root
+    }
   }
   // Keep the underlying hair cards inside the narrower moving locks.
   // The lash vertices share this material, so only tuck the outer hair.

@@ -33,6 +33,7 @@ const roadsideGLSL=`
 // The camera pulls away from the selfie before the couple starts walking.
 // Reject samples in front of the focus plane to avoid bleeding hair into sky.
 function portraitFocus(a){
+  if(a.photoTime>=3.28&&a.photoTime<4.18)return .85
   return a.boarding==null?0:1-T.MathUtils.smoothstep(a.boarding,-.92,-.63)
 }
 const portraitGLSL=`
