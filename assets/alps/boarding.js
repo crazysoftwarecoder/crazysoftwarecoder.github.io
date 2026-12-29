@@ -11,7 +11,7 @@ function ease(t,a,b){
 }
 // Position curves are in the passenger-side half of the car. Mirror the
 // skeleton and its joint goals, leaving both faces in their own handedness.
-export function boarding(body,side,{mesh,rest,joint,expression}){
+export function boarding(body,side,{mesh,rest,joint,expression,animateHead}){
   const female=side>0
   const seated=new T.Vector3(.39*side,1.077,.158)
   const rig=new T.Group()
@@ -304,6 +304,7 @@ export function boarding(body,side,{mesh,rest,joint,expression}){
       face[1]=posing*(female?.17+.62*smile:.24+.24*lookDown)+
         pose*((female?.35:.49)+.59*first+.72*next)+seatedWeight*(mode==='exit'?0:.13)
       face[2]=mode==='exit'?(.56*ease(now,.21,.54)+.39*react)*(1-.36*glance):0
+      animateHead?.(face,expression)
       const release=.55*gait+.29*stepOut+.55*react+(female?.85*posing*ease(photo,.81,1.32):0)
       face[3]=clamp(release+(female?.29*seatedWeight:0),0,1)
       face[4]=clamp(release+(female?.4*seatedWeight:0),0,1)

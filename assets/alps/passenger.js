@@ -1,3 +1,4 @@
+import {portrait} from './lena.js'
 import {surfaceDetail,jacket} from './portrait.js'
 import {refine} from './refine.js'
 import {wardrobe} from './styling.js'
@@ -8,9 +9,12 @@ import {wardrobe} from './styling.js'
 import * as T from './three.module.min.js'
 
 async function model(loader,name){
-  const [data,...materials]=await Promise.all([
+  const replacement=name==='rider'?portrait(loader).catch(e=>{console.warn(e);return null}):null
+  const [head,data,...materials]=await Promise.all([
+    replacement,
     fetch('/assets/alps/'+name+'.json').then(r=>r.json()),
     ...['body','head','opacity'].map(async part=>{
+      if(part==='opacity'&&await replacement)return new T.MeshStandardMaterial()
       const portrait=part==='head'
       const map=await loader.loadAsync(portrait?name+'-portrait.webp':name+'-'+part+'.webp')
       map.anisotropy=4
@@ -21,6 +25,16 @@ async function model(loader,name){
     })
   ])
   const {bones,vertices,indices}=data
+  if(head){
+    // The body and collar retain their existing animation weights.
+    const neck=[]
+    for(let i=0;i<indices[1].length;i+=3){
+      const tri=indices[1].slice(i,i+3)
+      if(tri.every(j=>vertices[13*j+1]<15440&&(vertices[13*j+1]<15000||vertices[13*j+2]>-110)))neck.push(...tri)
+    }
+    indices[1]=neck
+    indices[2]=[]
+  }
   const geo=new T.BufferGeometry()
   const pos=[],uv=[],joints=[],weights=[]
   for(let k=0;k<vertices.length;k+=13){
@@ -104,7 +118,11 @@ async function model(loader,name){
   if(name==='driver')jacket(materials[0])
   const expression=new T.Vector3()
   portraitLight(materials[1],name==='rider',expression)
-  return {mesh,rest,joint,expression}
+  if(head){
+    head.root.position.y=-.008
+    joint[5].add(head.root)
+  }
+  return {mesh,rest,joint,expression,animateHead:head?.animate}
 }
 
 export function occupants(loader){
