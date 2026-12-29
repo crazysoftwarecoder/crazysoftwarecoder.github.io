@@ -50,6 +50,69 @@ export function flowingHair(head){
   const offset=1000*(head.getObjectByName('PassengerPortrait')?.position.y||0)
   // The game camera resolves fewer pixels per strand than the portrait studio.
   const inGame=head.isBone
+  // Overlap the two side sections with locks that grow over the occiput.
+  // Neighbours share wind phase at the nape so the centre stays covered.
+  const rearCount=mobile?60:100
+  const oldSeed=seed
+  for(let i=0;i<rearCount;i++){
+    const u=2*i/(rearCount-1)-1
+    const phase=2.6*u+.45*sin(8*u)
+    for(let j=0;j<(mobile?3:5);j++){
+      const base=j===0
+      const x=85*u+3*(rand()-.5)
+      const lift=base?0:3+10*rand()
+      const wave=phase+(base?0:rand()*.7)+.75*sin(11*u)
+      const depth=lift-44*u*u
+      const length=140+22*cos(10*u)+rand()*25
+      const curve=new T.CatmullRomCurve3([
+        [x*.28,192,23],[x*.58,201-27*u*u+lift*.6,58],
+        [x*.85,171-14*u*u+lift*.82,99+depth],
+        [x,110,120+depth],[x+8*sin(wave),55,121+depth+6*cos(wave)],
+        [x+12*sin(wave+2),-12,129+depth+6*cos(wave+3)],
+        [x+10*sin(wave+4),-79,143+depth+9*sin(wave)],
+        [x+14*sin(wave+6),-length,148+depth+10*cos(wave)]
+      ].map(v=>new T.Vector3(...v).multiplyScalar(.001)))
+      const color=new T.Color(0x805130).lerp(new T.Color(0xffdb9e),base?.29:.12+rand()*.72)
+      const radius=base?(mobile?.005:.0038):j===1?.0013:.00038
+      for(let k=0;k<=steps;k++){
+        const t=k/steps,p=curve.getPoint(t),idx=positions.length/3
+        const w=radius*(1-t**5)
+        const shade=(.1+.28*T.MathUtils.smoothstep(t,0,.55))*(.88+.12*cos(16*t+wave))
+        for(const e of [-1,1]){
+          positions.push(p.x+e*w,p.y,p.z-e*w*u)
+          colors.push(color.r*shade,color.g*shade,color.b*shade)
+          guides.push(Math.max(0,(t-.51)/.49),wave,base?.13:.245,u)
+          fibres.push(e,1)
+        }
+        if(k)indices.push(idx-2,idx-1,idx,idx,idx-1,idx+1)
+      }
+    }
+  }
+  // Blend the rear fan into the temple sections behind each ear.
+  for(const side of [-1,1])for(let i=0;i<(mobile?36:67);i++){
+    const u=i/(mobile?35:66),q=rand(),phase=4*u+.3*q
+    const x=(86+4*q-7*u*u)*side
+    const z=5+u*89
+    const path=new T.CatmullRomCurve3([
+      [side*12,192,z*.46],[side*52,193+7*q,z*.68],
+      [x*.96,147+5*q,z*.8],[x,90,z*.91],
+      [x+side*6,32,z+9*cos(phase)],[x+side*10*sin(phase),-31,z+13],
+      [x+side*5,-88,z+15*sin(phase)],[x,-115-50*q,z+38]
+    ].map(p=>new T.Vector3(...p).multiplyScalar(.001)))
+    const tint=new T.Color(0x754729).lerp(new T.Color(0xffd89a),.18+.42*q)
+    for(let k=0;k<=steps;k++){
+      const t=k/steps,p=path.getPoint(t),w=(mobile?.0036:.0021)*(1-t**4)
+      const idx=positions.length/3,shade=.11+.23*T.MathUtils.smoothstep(t,0,.53)
+      for(const e of [-1,1]){
+        positions.push(p.x-e*w*u*side,p.y,p.z+e*w)
+        colors.push(tint.r*shade,tint.g*shade,tint.b*shade)
+        guides.push(Math.max(0,2*t-1),phase,.245,side)
+        fibres.push(e,u)
+      }
+      if(k)indices.push(idx-2,idx-1,idx,idx,idx-1,idx+1)
+    }
+  }
+  seed=oldSeed
   let split=0
   const locks=mobile?74:123
   for(let layer=0;layer<2;layer++){
@@ -70,7 +133,7 @@ export function flowingHair(head){
         const loose=layer&&j%4===0
         const short=loose&&rand()<.58
         const noise=(rand()-.5)*(loose?21:5)
-        const lift=10+17*sweep+spread+noise
+        const lift=8+15*sweep+spread+noise
         const depth=z-5-12*sweep+noise*.45
         const outer=side*(72+spread*.72+noise+6*cos(phase))
         const bend=sin(phase)*11
@@ -115,9 +178,9 @@ export function flowingHair(head){
     const loose=j%4===0
     const jitter=(rand()-.5)*(loose?22:6)
     const start=15+rand()*15+6*q
-    const height=134+54*q+jitter
+    const height=149+42*q+jitter
     const x=side*(58+18*q+jitter)
-    const depth=-121+11*q+jitter
+    const depth=-114+7*q+jitter
     const curl=sin(q*16)*7+3*sin(q*26)
     const phase=rand()*3
     const curve=new T.CatmullRomCurve3([
@@ -131,7 +194,7 @@ export function flowingHair(head){
       [x+side*(4+curl),-66-64*rand(),depth+13]
     ].map(v=>new T.Vector3(...v).multiplyScalar(.001)))
     const tint=new T.Color(0x895023).lerp(new T.Color(0xffdfac),rand())
-    const radius=(loose?.00017:.00051)*(inGame?2.5:1)
+    const radius=(loose?.00013:.00038)*(inGame?1.8:1)
     for(let k=0;k<=steps;k++){
       const t=k/steps,p=curve.getPoint(t),w=radius*(1-t*t)
       const idx=positions.length/3,shade=.16+.38*T.MathUtils.smoothstep(t,.03,.55)
@@ -246,16 +309,19 @@ export function flowingHair(head){
     shader.vertexShader='attribute vec3 slope; attribute vec2 fibre; varying vec3 strand; attribute vec4 guide; uniform vec3 flow;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       float t=guide.x, p=guide.y, len=guide.z;
-      float air=flow.x, wave=flow.y-7.5*t;
-      float rise=air*t;
-      float bend=sin(wave+.48*sin(p))+ .52*sin(1.61*wave+p);
-      transformed.x+=t*(flow.z*t+air*(.042*guide.w+.029*bend));
-      transformed.y+=rise*(len-.009+.035*cos(p)+.032*sin(wave+p)+.018*cos(1.8*wave));
-      transformed.y+=.066*sin(3.14159*t)*air;
-      transformed.z+=rise*(len+.045+.019*cos(p+wave));
-      // Directional sheen along a bent fibre, evaluated per vertex so
-      // the highlight travels down each lock as it lifts in the wind.
-      vec3 tangent=normalize(normalMatrix*(normalize(slope)+air*smoothstep(0.,.12,t)*vec3(0.,.85,1.)));
+      // Short inner locks stay near the neck. The outer layers trail behind.
+      float air=flow.x*mix(.22,1.,smoothstep(.13,.24,len));
+      float drop=max(.088-position.y,0.);
+      float flex=smoothstep(0.,.19,drop);
+      float wave=flow.y-9.*drop+.38*sin(p);
+      float bend=sin(wave)+.36*sin(1.61*wave+p);
+      float angle=air*(.64+.095*bend)*smoothstep(0.,.245,drop);
+      transformed.x+=flex*(flow.z*.65+air*(.012*guide.w+.009*bend));
+      transformed.y+=drop*(1.-cos(angle))+.005*air*flex*cos(wave+p);
+      transformed.z+=drop*sin(angle);
+      vec3 direction=normalize(slope);
+      direction.yz=mat2(cos(angle),-sin(angle),sin(angle),cos(angle))*direction.yz;
+      vec3 tangent=normalize(normalMatrix*direction);
       vec3 viewDir=normalize(-(modelViewMatrix*vec4(transformed,1.)).xyz);
       vec3 light=normalize(mat3(viewMatrix)*vec3(-.72,.68,-.47));
       vec3 halfway=normalize(viewDir+light);

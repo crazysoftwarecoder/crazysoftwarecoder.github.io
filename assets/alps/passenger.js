@@ -8,7 +8,7 @@ import {wardrobe} from './styling.js'
 // Sparse local deformations retain the face and grip controls.
 import * as T from './three.module.min.js'
 
-async function model(loader,name){
+export async function model(loader,name){
   const replacement=name==='rider'?portrait(loader).catch(e=>{console.warn(e);return null}):null
   const [head,data,...materials]=await Promise.all([
     replacement,
@@ -27,10 +27,11 @@ async function model(loader,name){
   const {bones,vertices,indices}=data
   if(head){
     // The body and collar retain their existing animation weights.
+    // The detached bun occupies the top strip of the old head atlas (v >= .896).
     const neck=[]
     for(let i=0;i<indices[1].length;i+=3){
       const tri=indices[1].slice(i,i+3)
-      if(tri.every(j=>vertices[13*j+1]<15440&&(vertices[13*j+1]<15000||vertices[13*j+2]>-110)))neck.push(...tri)
+      if(tri.every(j=>vertices[13*j+4]<8960&&vertices[13*j+1]<15440&&(vertices[13*j+1]<15000||vertices[13*j+2]>-110)))neck.push(...tri)
     }
     indices[1]=neck
     indices[2]=[]

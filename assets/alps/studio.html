@@ -1,22 +1,21 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Alpine • Portrait studio</title>
 <style>body{margin:0;background:radial-gradient(ellipse at center,#657479,#14191e);color:#fff;font:14px system-ui}canvas{display:block;touch-action:none}section{position:absolute;bottom:0;left:0;right:0;padding:20px;display:flex;gap:14px;flex-wrap:wrap;justify-content:center;background:#0b1016ad}label{display:flex;gap:5px}input{accent-color:#fc6;width:11vw}button{background:#fc6;border:none;padding:6px 14px;border-radius:5px}</style>
-<section><label>Angle<input id="yaw" type="range" min="-180" max="180" value="0"></label><label>Key light<input id="key" type="range" min="-3" max="3" step=".01" value="1"></label><label>Zoom<input type="range" id="zoom" min="27" max="90" value="64"></label><label>Smile<input id="smile" type="range" value="40"></label><button id="spin">Rotate</button></section>
+<section><label>Angle<input id="yaw" type="range" min="-180" max="180" value="0"></label><label>Key light<input id="key" type="range" min="-3" max="3" step=".01" value="1"></label><label>Zoom<input type="range" id="zoom" min="27" max="90" value="64"></label><label>Smile<input id="smile" type="range" value="40"></label><label>Wind<input id="wind" type="range" value="0"></label><button id="spin">Rotate</button></section>
 <script type="module">
 import * as T from './three.module.min.js'
-import {portrait} from './lena.js'
+import {model as loadRider} from './passenger.js'
 import {flowingHair} from './hair.js'
 const s=new T.Scene(),c=new T.PerspectiveCamera(37,1,.01,10),r=new T.WebGLRenderer({alpha:true,antialias:true})
 document.body.append(r.domElement)
 onresize=()=>{r.setPixelRatio(Math.min(2,devicePixelRatio));r.setSize(innerWidth,innerHeight);c.aspect=innerWidth/innerHeight;c.updateProjectionMatrix()}
 onresize()
-const {root,animate}=await portrait(new T.TextureLoader())
-const model=new T.Group();model.add(root);s.add(model)
-const hair=flowingHair(model)
+const rider=await loadRider(new T.TextureLoader().setPath('/assets/alps/'),'rider')
+const model=new T.Group();model.add(rider.mesh);s.add(model)
+rider.mesh.position.copy(rider.rest[5]).negate()
+const hair=flowingHair(rider.joint[5])
 const light=new T.DirectionalLight(0xfff4e6,2.2)
 s.add(light,new T.HemisphereLight(0xfffaff,0xffdbcc,1.55))
-const neck=new T.Mesh(new T.CylinderGeometry(.044,.058,.2,48),new T.MeshStandardMaterial({color:0xd69879}))
-neck.position.y=-.064;model.add(neck)
 let rotate=false
 spin.onclick=()=>{rotate=!rotate;spin.textContent=rotate?'Stop':'Rotate'}
 r.domElement.onpointermove=e=>{if(e.buttons)yaw.value=+yaw.value+e.movementX*.45}
@@ -25,7 +24,7 @@ r.setAnimationLoop(ms=>{
   model.rotation.y=yaw.value*Math.PI/180
   c.position.set(0,.075,-zoom.value*.01/Math.min(1,c.aspect*1.32));c.lookAt(0,.075,0)
   light.position.set(key.value,1,-1.6)
-  animate([Math.max(0,1-Math.abs(ms%3900-3100)/98),smile.value/100,0],new T.Vector3())
-  hair(0,ms*.001,0);r.render(s,c)
+  rider.animateHead?.([Math.max(0,1-Math.abs(ms%3900-3100)/98),smile.value/100,0],rider.expression)
+  hair(wind.value/100,ms*.001,0);r.render(s,c)
 })
 </script></html>
