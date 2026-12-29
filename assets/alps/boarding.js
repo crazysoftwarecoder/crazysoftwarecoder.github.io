@@ -1,5 +1,5 @@
 import {duration as photoDuration} from './photo.js'
-import {flowingHair} from './hair.js'
+import {flowingHair} from './hair.js?v=portrait16'
 import * as walks from './walk.js'
 import * as T from './three.module.min.js'
 

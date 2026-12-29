@@ -1,366 +1,328 @@
 import * as T from './three.module.min.js'
 
-// Each guide travels all the way from the part to a tapered end.
-// Sibling cards share the bend, with fine loose fibres around the silhouette.
-export function flowingHair(head){
-  const positions=[],colors=[],guides=[],fibres=[],indices=[]
-  let seed=719
-  const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
-  const {sin,cos,PI}=Math
-  const mobile=matchMedia('(pointer:coarse)').matches
-  const count=mobile?68:106,steps=mobile?24:36
-  for(const side of [-1,1])for(let i=0;i<count;i++){
-    const q=i/count,a=q*2.09-.56,front=Math.exp(-q*12)
-    const phase=5*sin(15*q)+side
-    const span=.26+.05*rand()-.08*front
-    for(let j=0;j<(mobile?4:6);j++){
-      const fly=j>=3,fluff=(rand()-.42)*(fly?21:6)
-      const n=.22+.54*rand(),z=-96+q*192+fluff
-      const x=side*(87+fluff),part=16-25*q+rand()*2
-      const h=205+11*sin(PI*q)-53*q**4-22*front+fluff
-      const wave=phase+.37*rand()
-      const reach=side*(92+fluff+7*sin(wave))
-      const curve=new T.CatmullRomCurve3([
-        [part,h-4,z],[part+side*30*(1-q**5),h+6,z-5],[x*.83*(1-.85*q**5),h-14,z+2],
-        [x*(1-.94*q**5),117,z+14],
-        [reach*cos(a*.91),55,111*sin(a)-15*front],
-        [reach*cos(a)+9*sin(wave),-8,125*sin(a)+11*cos(wave)],
-        [reach*cos(a)+13*sin(wave+2),52-span*500,136*sin(a)+12*cos(wave+3)],
-        [reach*cos(a)+19*sin(wave+4),120-span*1000,146*sin(a)+16*cos(wave+5)]
-      ].map(p=>new T.Vector3(...p).multiplyScalar(.001)))
-      const tint=new T.Color(0x764423).lerp(new T.Color(0xffdb99),.16+.75*n)
-      const width=(fly?.00017:j===0?.0044:.0016)*(.8+rand()*.44)
-      for(let k=0;k<=steps;k++){
-        const t=k/steps,p=curve.getPoint(t),stretch=Math.max(0,(t-.39)/.61)
-        const w=width*(1-t**3)*(mobile?1.45:1),angle=a*Math.min(1,t*2)+.32*sin(8*t+wave)
-        const shade=(.125+.27*Math.min(1,t*3))*(.84+.16*sin(t*16+wave))
-        const idx=positions.length/3
-        for(const e of [-1,1]){
-          positions.push(p.x-e*w*side*sin(angle),p.y+e*w*.29*cos(7*t),p.z+e*w*cos(angle))
-          colors.push(tint.r*shade,tint.g*shade,tint.b*shade)
-          fibres.push(e,sin(a))
-          guides.push(stretch,wave,span,side)
-        }
-        if(k)indices.push(idx-2,idx-1,idx,idx,idx-1,idx+1)
-      }
-    }
+// Four widths of textured fibres, from dense underlayer to flyaways.
+const atlas=[[.167,.126],[.414,.117],[.641,.078],[.842,.061]]
+// Keep a small strand mask available if the detailed atlas cannot load.
+const fibres=await new T.TextureLoader().loadAsync('/assets/alps/fibers.webp').catch(()=>{
+  const data=new Uint8Array(512*4)
+  for(let i=0;i<512;i++){
+    const x=i/512
+    const density=Math.max(...atlas.map(([c,w])=>Math.max(0,1-Math.abs(x-c)/w)))
+    const v=density**.42*(193+28*Math.sin(i*31.2))
+    data.set([v,.79*v,.57*v,255],4*i)
   }
-  // Sweep the front back from distributed follicles along the forehead.
-  // Dimensions here are millimetres in the head's bind pose.
-  const offset=1000*(head.getObjectByName('PassengerPortrait')?.position.y||0)
-  // The game camera resolves fewer pixels per strand than the portrait studio.
-  const inGame=head.isBone
-  // Overlap the two side sections with locks that grow over the occiput.
-  // Neighbours share wind phase at the nape so the centre stays covered.
-  const rearCount=mobile?60:100
-  const oldSeed=seed
-  for(let i=0;i<rearCount;i++){
-    const u=2*i/(rearCount-1)-1
-    const phase=2.6*u+.45*sin(8*u)
-    for(let j=0;j<(mobile?3:5);j++){
-      const base=j===0
-      const x=85*u+3*(rand()-.5)
-      const lift=base?0:3+10*rand()
-      const wave=phase+(base?0:rand()*.7)+.75*sin(11*u)
-      const depth=lift-44*u*u
-      const length=140+22*cos(10*u)+rand()*25
-      const curve=new T.CatmullRomCurve3([
-        [x*.28,192,23],[x*.58,201-27*u*u+lift*.6,58],
-        [x*.85,171-14*u*u+lift*.82,99+depth],
-        [x,110,120+depth],[x+8*sin(wave),55,121+depth+6*cos(wave)],
-        [x+12*sin(wave+2),-12,129+depth+6*cos(wave+3)],
-        [x+10*sin(wave+4),-79,143+depth+9*sin(wave)],
-        [x+14*sin(wave+6),-length,148+depth+10*cos(wave)]
-      ].map(v=>new T.Vector3(...v).multiplyScalar(.001)))
-      const color=new T.Color(0x805130).lerp(new T.Color(0xffdb9e),base?.29:.12+rand()*.72)
-      const radius=base?(mobile?.005:.0038):j===1?.0013:.00038
-      for(let k=0;k<=steps;k++){
-        const t=k/steps,p=curve.getPoint(t),idx=positions.length/3
-        const w=radius*(1-t**5)
-        const shade=(.1+.28*T.MathUtils.smoothstep(t,0,.55))*(.88+.12*cos(16*t+wave))
-        for(const e of [-1,1]){
-          positions.push(p.x+e*w,p.y,p.z-e*w*u)
-          colors.push(color.r*shade,color.g*shade,color.b*shade)
-          guides.push(Math.max(0,(t-.51)/.49),wave,base?.13:.245,u)
-          fibres.push(e,1)
-        }
-        if(k)indices.push(idx-2,idx-1,idx,idx,idx-1,idx+1)
-      }
-    }
-  }
-  // Blend the rear fan into the temple sections behind each ear.
-  for(const side of [-1,1])for(let i=0;i<(mobile?36:67);i++){
-    const u=i/(mobile?35:66),q=rand(),phase=4*u+.3*q
-    const x=(86+4*q-7*u*u)*side
-    const z=5+u*89
-    const path=new T.CatmullRomCurve3([
-      [side*12,192,z*.46],[side*52,193+7*q,z*.68],
-      [x*.96,147+5*q,z*.8],[x,90,z*.91],
-      [x+side*6,32,z+9*cos(phase)],[x+side*10*sin(phase),-31,z+13],
-      [x+side*5,-88,z+15*sin(phase)],[x,-115-50*q,z+38]
-    ].map(p=>new T.Vector3(...p).multiplyScalar(.001)))
-    const tint=new T.Color(0x754729).lerp(new T.Color(0xffd89a),.18+.42*q)
-    for(let k=0;k<=steps;k++){
-      const t=k/steps,p=path.getPoint(t),w=(mobile?.0036:.0021)*(1-t**4)
-      const idx=positions.length/3,shade=.11+.23*T.MathUtils.smoothstep(t,0,.53)
-      for(const e of [-1,1]){
-        positions.push(p.x-e*w*u*side,p.y,p.z+e*w)
-        colors.push(tint.r*shade,tint.g*shade,tint.b*shade)
-        guides.push(Math.max(0,2*t-1),phase,.245,side)
-        fibres.push(e,u)
-      }
-      if(k)indices.push(idx-2,idx-1,idx,idx,idx-1,idx+1)
-    }
-  }
-  seed=oldSeed
-  let split=0
-  const locks=mobile?74:123
-  for(let layer=0;layer<2;layer++){
-    if(layer)split=indices.length
-    for(let i=0;i<locks;i++){
-      const u=(i+.5)/locks,side=u<.63?-1:1
-      const sx=118*u-59,edge=Math.abs(sx/59)
-      const phase=rand()*6.28
-      const sweep=side<0?(sx+59)/75:(59-sx)/43
-      const length=75+rand()*76-32*sweep
-      const tone=rand()
-      const spread=rand()*11
-      for(let j=0;j<(layer?(mobile?4:8):3);j++){
-        const x=sx+rand()*2-1
-        const y=146-19*edge**3+2.2*sin(x*.13)+1.2*sin(x*.33)+
-          (layer?rand()*12-5:rand()*8+8)
-        const z=-103+.62*(y-142)+.005*x*x+11*edge**5
-        const loose=layer&&j%4===0
-        const short=loose&&rand()<.58
-        const noise=(rand()-.5)*(loose?21:5)
-        const lift=8+15*sweep+spread+noise
-        const depth=z-5-12*sweep+noise*.45
-        const outer=side*(72+spread*.72+noise+6*cos(phase))
-        const bend=sin(phase)*11
-        const fall=-74-21*sweep+noise+bend
-        const path=new T.CatmullRomCurve3([
-          [x,y+offset,z+6],
-          [x+side*(1+rand()*5)-6*sweep,y+offset+lift*.36,z-4],
-          [x+side*17-18*sweep,y+lift*.83,depth],
-          [outer*.82,133+29*sweep+noise+bend,fall-8],
-          [outer,88+noise,fall+12],
-          [outer+side*(8+bend),34,fall+17+bend],
-          [outer-side*bend,-16,fall-6],
-          [outer+side*12,-length*.65,fall+10-bend],
-          [outer+side*bend,-length,fall+30+bend]
-        ].map(p=>new T.Vector3(...p).multiplyScalar(.001)))
-        const tint=new T.Color(0x895736).lerp(new T.Color(0xffdfaa),.1+.49*tone+.4*rand())
-        const radius=layer?(loose?.00015:.00031)*(inGame?1.9:1):.00115
-        const end=short?.095+.24*rand():.78+.22*rand()
-        const segments=Math.ceil(steps*end)
-        const phase2=phase+rand()*.6
-        for(let k=0;k<=segments;k++){
-          const t=end*k/segments,p=path.getPoint(t)
-          const width=radius*(1-(t/end)**3)*(.025+.975*T.MathUtils.smoothstep(t,0,.25))
-          const shade=(.135+.32*T.MathUtils.smoothstep(t,.01,.46))*(.91+.09*cos(17*t+phase))
-          const a=t*4.6+.35*sin(10*t+phase)
-          const idx=positions.length/3
-          for(const e of [-1,1]){
-            positions.push(p.x+e*width*cos(a),p.y-e*width*sin(a)*side,p.z+e*width*.5)
-            colors.push(tint.r*shade,tint.g*shade,tint.b*shade)
-            guides.push(Math.max(0,(t-.42)/.58),phase2,length*.001+.12,side)
-            fibres.push(e,-.75)
-          }
-          if(k)indices.push(idx-2,idx-1,idx,idx,idx-1,idx+1)
-        }
-      }
-    }
-  }
+  const texture=new T.DataTexture(data,512,1)
+  texture.needsUpdate=true
+  return texture
+})
+fibres.flipY=false
+fibres.anisotropy=4
 
-  // Wispy locks pulled sideways across the part and temples.
-  for(let j=0;j<(mobile?175:390);j++){
-    const q=rand(),side=j%5===0?1:-1
-    const loose=j%4===0
-    const jitter=(rand()-.5)*(loose?22:6)
-    const start=15+rand()*15+6*q
-    const height=149+42*q+jitter
-    const x=side*(58+18*q+jitter)
-    const depth=-114+7*q+jitter
-    const curl=sin(q*16)*7+3*sin(q*26)
-    const phase=rand()*3
-    const curve=new T.CatmullRomCurve3([
-      [start,148+q*22,-88],
-      [start+side*13,height+6,-109+jitter],
-      [side<0?-17:55,height-7,depth],
-      [x,106+50*q+curl,depth+10],
-      [x+side*(15+curl),61+12*q,depth+19],
-      [x+side*10,12,depth+13+curl],
-      [x+side*22,-45,depth+30],
-      [x+side*(4+curl),-66-64*rand(),depth+13]
-    ].map(v=>new T.Vector3(...v).multiplyScalar(.001)))
-    const tint=new T.Color(0x895023).lerp(new T.Color(0xffdfac),rand())
-    const radius=(loose?.00013:.00038)*(inGame?1.8:1)
+export function flowingHair(head){
+  const mobile=matchMedia('(pointer:coarse)').matches
+  const {sin,cos,PI}=Math
+  const pos=[],uv=[],tangent=[],params=[],index=[]
+  let seed=8729
+  const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+  const V=T.Vector3
+  const steps=mobile?29:52
+  const columns=mobile?2:4
+  function lock(points,axis,width,slot,phase,shade=1){
+    const path=new T.CatmullRomCurve3(points.map(a=>new V(...a)))
+    const [center,half]=atlas[slot]
+    const flip=rnd()>.5?1:-1
+    const root=rnd()*.07
+    let across=new V(...axis).normalize()
+    for(let i=0;i<=steps;i++){
+      const t=i/steps,p=path.getPoint(t),d=path.getTangent(t)
+      // Parallel-transport the cross-section through the bends.
+      across.addScaledVector(d,-across.dot(d)).normalize()
+      const a=across.clone().applyAxisAngle(d,.36*sin(phase+9*t))
+      const normal=new V().crossVectors(a,d)
+      const facing=normal.dot(new V(p.x,p.y-110,p.z))
+      normal.multiplyScalar(Math.tanh(facing/55))
+      const w=width*(.3+.7*T.MathUtils.smoothstep(t,0,.26))*(1-.91*t**5)
+      for(let j=0;j<=columns;j++){
+        const u=j*2/columns-1,n=pos.length/3
+        const v=p.clone().addScaledVector(a,u*w).addScaledVector(normal,(1-u*u)*w*.19)
+        // Round the fringe back into the crown instead of a projecting ridge.
+        const round=T.MathUtils.smoothstep(v.y,137,205)
+        v.z+=round*T.MathUtils.smoothstep(-v.z,20,112)*39
+        v.y-=round*2
+        v.y-=T.MathUtils.smoothstep(-v.z,38,91)*T.MathUtils.smoothstep(v.y,161,191)*10
+        // Soft fit to the frontal bone around the part.
+        const bulge=-111+.0035*(v.x*v.x)+.008*(v.y-125)**2
+        if(v.z<bulge&&v.y>124){
+          v.z+=.65*(bulge-v.z)*T.MathUtils.smoothstep(v.y,124,148)
+        }
+        pos.push(v.x*.001,v.y*.001,v.z*.001)
+        tangent.push(...d.toArray())
+        uv.push(center+half*u*flip,root+t*(1-root))
+        params.push(phase,shade,t,u)
+        if(i&&j)index.push(n-columns-2,n-columns-1,n,n-columns-2,n,n-1)
+      }
+    }
+  }
+  // Crown, sides and nape. The last ranks overlap across the centre back.
+  for(let layer=0;layer<3;layer++){
+    const count=mobile?19:27
+    for(const side of [-1,1])for(let i=0;i<count;i++){
+      const q=(i+rnd()*.48)/count
+      const a=q*1.98-.52
+      const z=-75+152*q
+      const lift=layer*4.2+5*rnd()
+      const x=side*(79+lift-15*q**5)
+      const part=14-15*q+3*rnd()
+      const h=194+lift-20*(2*q-1)**2-20*q**6
+      const wave=side+q*17+rnd()*1.3
+      const end=123+45*rnd()-25*cos(q*9)
+      const wing=cos(a),back=sin(a)
+      lock([[part,h-12,z],[part+side*24,h+3-3*side,z-4],
+        [x*.84,h-21,z+4],[x*(1-.67*q**5),112,z+10],
+        [x*wing+side*6,57,back*(108+lift)],
+        [x*wing+side*9+8*sin(wave),-3,back*(118+lift)+8*cos(wave)],
+        [x*wing+side*13+13*sin(wave+2),-71,back*128+11*cos(wave+2)],
+        [x*wing+side*15+15*sin(wave+4),-end,back*138+16*cos(wave+4)]],
+        [0,0,1],layer===0?24:18,layer,wave,.69+.16*layer+.23*rnd())
+    }
+    for(let i=0;i<count;i++){
+      const u=2*(i+rnd()*.4)/count-1,x=u*84,phase=6*u+layer*.65
+      const z=layer*6-37*u*u
+      lock([[x*.23,181,14],[x*.54,201+layer*4-18*u*u,54],
+        [x*.9,165,107+z],[x,100,119+z],[x+9*sin(phase),20,124+z],
+        [x+14*sin(phase+2),-55,134+z],[x+16*sin(phase+4),-142-28*rnd(),145+z]],
+        [1,0,0],21,layer,phase,.68+layer*.14+.23*rnd())
+    }
+  }
+  // Root coverage beneath the separation of the two swept sections.
+  for(let i=0;i<29;i++){
+    const u=(i-14)/14
+    lock([[u*44,136,-78],[u*54,153,-93+22*u*u],
+      [u*63,176-12*u*u,-70],[u*65,194-13*u*u,-34],
+      [u*61,196-16*u*u,21],[u*58,182,61]],
+      [1,0,0],16,0,2*u,.41)
+  }
+  // Parting and staggered face-framing waves.
+  for(const side of [-1,1])for(let i=0;i<(mobile?23:34);i++){
+    const q=rnd(),phase=q*9+side,dx=5*sin(phase)+rnd()*5
+    const x=side*(68+q*13+dx),start=22+4*rnd()-7*q
+    const z=-85+q*39
+    const h=159+q*30+dx*.65
+    lock([[start,137+q*27,z+25],[start+side*20-8,h+6,z-4],
+      [x*.82,h-10,z+11],[x,103+9*sin(phase),z+33],
+      [x+side*10,41,z+40+10*cos(phase)],[x+side*3+9*sin(phase),-18,z+42],
+      [x+side*13+7*cos(phase),-62,z+55],[x+side*7,-80-70*rnd(),z+42]],
+      [0,1,side*.5],11+5*rnd(),i%4,phase,.85+.32*rnd())
+  }
+  for(let i=0;i<(mobile?31:54);i++){
+    const q=rnd(),side=i%4===0?1:-1
+    const phase=14*q+side
+    const x=side*(63+18*q+4*sin(phase))
+    const z=-93+20*q+4*cos(phase)
+    lock([[16,144+q*19,-87],[14+side*17,154+q*32,-102],
+      [side<0?-29:53,143+q*31,z-9],[x,112+q*27,z+16],
+      [x+side*11,64,z+34+7*sin(phase)],[x+8*sin(phase),8,z+15],
+      [x+side*14,-54,z+32],[x+side*4,-120+40*sin(phase),z+14]],
+      [0,1,.52],6+6*rnd(),i%3?3:2,phase,.75+.46*rnd())
+  }
+  // Sweep the fringe across the part with offset roots and irregular depth.
+  for(let i=0;i<(mobile?25:39);i++){
+    const q=rnd(),p=q*12,offset=4*sin(p),s=12*rnd()
+    const x=-63-16*q
+    lock([[30+s,140+q*15,-74],[24+s,147+q*36,-99],
+      [10+s,152+q*47,-101+offset],[-20,145+q*48,-100+offset],
+      [x*.91,129+q*22,-85+offset],[x-8,81,-60+6*sin(p)],
+      [x-16,19,-62+9*cos(p)],[x-10,-32,-82+offset],
+      [x-16,-121+33*cos(p),-68+offset]],
+      [0,1,.5],7+5*rnd(),i%3?3:2,p,.85+.45*rnd())
+  }
+  // Narrow broken edges where the hair falls over the temples.
+  for(let i=0;i<(mobile?25:45);i++){
+    const q=rnd(),side=i%3===0?1:-1,p=q*18
+    const x=side*(68+q*11+4*sin(p))
+    lock([[side*14,165,-66],[side*40,169+q*21,-82],
+      [x*.96,124+q*21,-75+6*cos(p)],[x,76,-68+9*sin(p)],
+      [x+side*11,20,-71+13*cos(p)],[x-side*4,-36,-57+7*sin(p)],
+      [x+side*16,-108+24*sin(p),-78]],
+      [0,1,.45],6+7*rnd(),3,p,.64+.49*rnd())
+  }
+  // Broken waves on top of the broad supporting layers.
+  for(let i=0;i<(mobile?31:54);i++){
+    const q=rnd(),side=i%2===0?1:-1,p=q*23
+    const x=side*(88+5*cos(p)),z=-58+130*q
+    const h=206-21*(2*q-1)**2
+    lock([[10,165,z],[side*29,h-1,z],[side*64,h-13,z-5],
+      [x,128,z],[x+side*6,70,z+11*sin(p)],
+      [x+side*4,22,z+18*cos(p)],[x+side*10,-39,z+8*sin(p)],
+      [x+side*6,-96,z+24*cos(p)],[x+side*9,-115-52*rnd(),z+27]],
+      [0,0,1],6+5*rnd(),3,p,.7+.7*rnd())
+  }
+  // Dense interior layer below the part, with no exposed edge.
+  for(let i=0;i<16;i++){
+    const x=(i-7.5)*5
+    lock([[x,146,-73],[x,165,-81],[x,185,-56],[x,192,-20],[x,178,28]],
+      [1,0,0],17,0,i,.55)
+  }
+  // The finest flyaways share one translucent pass.
+  const veilStart=index.length
+  for(let i=0;i<(mobile?390:940);i++){
+    const side=i%2===0?1:-1,q=rnd(),fringe=i%3===0
+    const fly=i%5===0
+    const noise=(rnd()-.45)*(fly?17:9)
+    const phase=side+15*q+noise*.11
+    const x=side*(89+noise-23*q**5)
+    const z=-79+q*151+noise
+    const h=199-36*(2*q-1)**2+noise
+    const a=q*2.1-.58
+    const bend=11*sin(phase)
+    const outer=side*(70+10*q+noise)
+    const path=new T.CatmullRomCurve3((fringe?[
+      [20+noise,142+q*17,-90],[15+side*12,155+q*28,-103+noise+24*q],
+      [side<0?-35:58,141+q*34,-103+noise+14*q],[outer,111+q*20,-84+noise],
+      [outer+side*11,36,-86+bend],[outer+side*bend,-4,-75+noise],
+      [outer+side*13,-60,-82-bend],[outer,-82-61*rnd(),-67+noise]
+    ]:[
+      [13-17*q,h-14,z],[side*41,h+4,z-3],[x*.86,h-16,z],
+      [x,111,z+4],[x*cos(a)+side*8,40,117*sin(a)+bend],
+      [x*cos(a)+side*17+bend,-16,125*sin(a)-7*cos(phase)],
+      [x*cos(a)+side*14-bend,-93,134*sin(a)+12*cos(phase)],
+      [x*cos(a)+side*18,-119-53*rnd(),144*sin(a)-bend]
+    ]).map(p=>new V(...p).multiplyScalar(.001)))
+    const width=(fly?.00016:.00031)*(mobile?1.45:1)
+    const shade=.24+1.48*rnd()
     for(let k=0;k<=steps;k++){
-      const t=k/steps,p=curve.getPoint(t),w=radius*(1-t*t)
-      const idx=positions.length/3,shade=.16+.38*T.MathUtils.smoothstep(t,.03,.55)
+      const t=k/steps,p=path.getPoint(t),d=path.getTangent(t)
+      const w=width*(1-t*t),n=pos.length/3
       for(const e of [-1,1]){
-        positions.push(p.x+e*w*sin(t*4),p.y+e*w*cos(t*4),p.z+e*w*.28)
-        colors.push(tint.r*shade,tint.g*shade,tint.b*shade)
-        fibres.push(e,-.74)
-        guides.push(Math.max(0,2*t-1),phase,.23,side)
+        pos.push(p.x+w*e*sin(t*4+phase),p.y+w*e*cos(t*5),p.z+w*e*cos(phase))
+        tangent.push(...d.toArray())
+        uv.push(.166+e*.005,t)
+        params.push(phase,shade,t,e)
       }
-      if(k)indices.push(idx-2,idx-1,idx,idx,idx-1,idx+1)
+      if(k)index.push(n-2,n-1,n,n,n-1,n+1)
     }
   }
-  // Short, fine hairs at the temples grow back towards the ears.
-  for(const side of [-1,1])for(let i=0;i<(mobile?72:145);i++){
-    const q=rand(),x=side*(52+13*q+4*rand()),y=135-32*q+offset+rand()*8
-    const z=-91+14*q+5*rand()
-    const lift=6+rand()*17
-    const tint=new T.Color(0x704121).lerp(new T.Color(0xf6c280),rand())
-    for(let k=0;k<=10;k++){
-      const t=k/10,idx=positions.length/3
-      for(const e of [-1,1]){
-        positions.push((x+side*(22*t+3*sin(4*t))+e*.18*(1-t))*.001,
-          (y+lift*sin(3.6*t)+e*.18*(1-t))*.001,(z+35*t*t-9*sin(3*t))*.001)
-        colors.push(tint.r*.21,tint.g*.21,tint.b*.21)
-        guides.push(0,q,.02,side)
-        fibres.push(e,-.8)
-      }
-      if(k)indices.push(idx-2,idx-1,idx,idx,idx-1,idx+1)
-    }
-  }
-  // Fine top coat follows long waves across the crown and sides.
-  for(const side of [-1,1])for(let i=0;i<(mobile?138:380);i++){
-    const q=rand(),front=Math.exp(-q*12),fly=i%7===0
-    const spread=(rand()-.45)*(fly?23:9)
-    const z=-98+q*184+spread
-    const x=(91+spread)*side
-    const phase=5*sin(15*q)+side+rand()*.84
-    const h=211+10*sin(PI*q)-49*q**4-26*front+spread
-    const a=q*2.08-.67,dx=side*(96+spread+7*sin(phase))*cos(a)
+  // Short tapered hairs soften the transition from skin into the long locks.
+  for(let i=0;i<(mobile?215:490);i++){
+    const x=rnd()*126-63,side=x<17?-1:1,edge=Math.abs(x)/62
+    const y=133-13*edge**3+2*sin(.18*x)+8*rnd()
+    const z=-105+.42*(y-134)+.004*x*x+8*edge**4
+    const phase=rnd()*6.28,shade=.34+rnd()
+    const lift=11+21*rnd(),sweep=side*(11+18*rnd())
     const path=new T.CatmullRomCurve3([
-      [16-25*q,h-17,z],[side*43,h+3,z-9],[x*.84,h-11,z-6],
-      [x*(1-.74*q**5),128,z+4],[dx,58,124*sin(a)-11*front],
-      [dx+14*sin(phase),-6,134*sin(a)+8*cos(phase)],
-      [dx+17*sin(phase+2),-86,145*sin(a)+14*cos(phase+3)],
-      [dx+18*sin(phase+4),-116-55*rand(),149*sin(a)+18*cos(phase+5)]
-    ].map(p=>new T.Vector3(...p).multiplyScalar(.001)))
-    const tint=new T.Color(0x633a21).lerp(new T.Color(0xffe1aa),rand())
-    const radius=(fly?.00016:.00048)*(inGame?1.7:1)
-    for(let k=0;k<=steps;k++){
-      const t=k/steps,p=path.getPoint(t),angle=a+.37*sin(t*9+phase)
-      const w=radius*(1-t*t),idx=positions.length/3
-      const shade=(.14+.32*T.MathUtils.smoothstep(t,.02,.39))*(.9+.1*sin(16*t+phase))
+      [x,y-5,z+3],[x+sweep*.16,y+1,z-2],
+      [x+sweep*.57,y+lift*.64,z-3+4*sin(phase)],
+      [x+sweep,y+lift,z+10+9*sin(phase)]
+    ].map(v=>new V(...v).multiplyScalar(.001)))
+    for(let j=0;j<=12;j++){
+      const t=j/12,p=path.getPoint(t),d=path.getTangent(t),n=pos.length/3
+      const w=.0002*sin(PI*t)
       for(const e of [-1,1]){
-        positions.push(p.x-e*w*side*sin(angle),p.y+e*w*.48*cos(t*6),p.z+e*w*cos(angle))
-        colors.push(tint.r*shade,tint.g*shade,tint.b*shade)
-        fibres.push(e,sin(a))
-        guides.push(Math.max(0,(t-.39)/.61),phase,.275,side)
+        pos.push(p.x+e*w*d.y,p.y-e*w*d.x,p.z)
+        tangent.push(...d.toArray())
+        uv.push(.165+e*.008,t)
+        params.push(phase,shade,t,e)
       }
-      if(k)indices.push(idx-2,idx-1,idx,idx,idx-1,idx+1)
+      if(j)index.push(n-2,n-1,n,n,n-1,n+1)
     }
   }
-  // Soft shadow beneath the part keeps pinholes closed when the wind lifts.
-  const crown=new T.Mesh(new T.SphereGeometry(1,32,18),new T.MeshStandardMaterial({color:0x573721,roughness:.9}))
-  crown.scale.set(.079,.073,.098)
-  crown.position.set(0,.132,.003)
-  head.add(crown)
-  // Introduce low-amplitude bends shared by both edges of each ribbon.
-  let ribbon=0,next=0
-  for(let i=0;i<positions.length;i+=3){
-    const x=positions[i],y=positions[i+1],z=positions[i+2]
-    if(i===next){
-      ribbon++
-      next+=6
-      while(next<positions.length && guides[next/3*4+1]===guides[i/3*4+1])next+=6
-    }
-    const loose=ribbon%7===0?.0035:.00064
-    positions[i]+=loose*sin(ribbon*37+y*48+z*22)
-    positions[i+1]+=loose*cos(ribbon+y*38+z*51)
-  }
-  // Use the actual local slope for the moving highlights.
-  const slopes=new Float32Array(positions.length)
-  let first=0
-  for(let j=0;j<indices.length;j+=6){
-    const i=indices[j],last=indices[j+5]
-    if(!j||indices[j-1]!==i+1)first=i
-    const end=indices[j+6]!==i+2
-    for(let k=i;k<=(end?last:i+1);k++){
-      const a=3*Math.max(first,k-2),b=3*Math.min(last,k+2)
-      for(let axis=0;axis<3;axis++)slopes[3*k+axis]=positions[b+axis]-positions[a+axis]
+  // The lightest front fibres pass over the opaque roots and skim the brow.
+  for(let i=0;i<(mobile?135:290);i++){
+    const q=rnd(),side=i%4===0?1:-1,phase=q*12+side
+    const x=side*(62+q*14),n=(rnd()-.5)*14
+    const path=new T.CatmullRomCurve3([
+      [21+n,140+q*21,-87],[15+n,146+q*34,-111+q*17],
+      [side<0?-15:42,137+q*35+n,-114+q*15],
+      [x*.86,114+q*38+n,-103+q*12],
+      [x,92+q*12,-81+7*sin(phase)],[x+side*9,49,-77+n],
+      [x+side*5,-12,-62+11*cos(phase)]
+    ].map(p=>new V(...p).multiplyScalar(.001)))
+    const shade=.33+1.32*rnd()
+    for(let j=0;j<=24;j++){
+      const t=j/24,p=path.getPoint(t),d=path.getTangent(t),start=pos.length/3
+      const w=(mobile?.00045:.00036)*sin(PI*t)
+      for(const e of [-1,1]){
+        pos.push(p.x+e*w*d.y,p.y-e*w*d.x,p.z+e*w*.36)
+        tangent.push(...d.toArray())
+        uv.push(.165+e*.008,t)
+        params.push(phase,shade,t,e)
+      }
+      if(j)index.push(start-2,start-1,start,start,start-1,start+1)
     }
   }
   const g=new T.BufferGeometry()
-  g.setAttribute('slope',new T.BufferAttribute(slopes,3))
-  for(const [name,values,n] of [['position',positions,3],['color',colors,3],['guide',guides,4]])
-    g.setAttribute(name,new T.Float32BufferAttribute(values,n))
-  g.setAttribute('fibre',new T.Float32BufferAttribute(fibres,2))
-  g.setIndex(indices)
-  const flow=new T.Vector3()
-  const m=new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true})
-  m.onBeforeCompile=shader=>{
-    shader.uniforms.flow={value:flow}
-    shader.fragmentShader='varying vec3 strand;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
-      #include <color_fragment>
-      // MSAA can extrapolate past the edges of subpixel ribbons.
-      float edge=clamp(strand.x,-1.,1.);
-      float ridge=edge*18.+strand.y;
-      float resolved=1.-smoothstep(1.,4.,fwidth(ridge));
-      float grain=sin(ridge)+.62*sin(ridge*1.73)+.28*cos(ridge*2.33);
-      diffuseColor.rgb*=.96-.22*edge*edge+.34*resolved*grain;
-      diffuseColor.rgb+=vec3(1.,.69,.37)*clamp(strand.z,0.,.46)*(.81+.19*grain*resolved);
-    `)
-    shader.vertexShader='attribute vec3 slope; attribute vec2 fibre; varying vec3 strand; attribute vec4 guide; uniform vec3 flow;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+  for(const [key,data,n] of [['position',pos,3],['uv',uv,2],['axis',tangent,3],['lockInfo',params,4]])
+    g.setAttribute(key,new T.Float32BufferAttribute(data,n))
+  g.setIndex(index)
+  const flow=new V()
+  const lighting=new V(-.65,.79,-.45)
+  const material=new T.MeshBasicMaterial({map:fibres,side:T.DoubleSide})
+  material.onBeforeCompile=s=>{
+    s.uniforms.flow={value:flow}
+    s.uniforms.hairLight={value:lighting}
+    s.vertexShader='attribute vec3 axis; attribute vec4 lockInfo; uniform vec3 flow; varying float boundary; varying vec3 radial; varying vec4 info; varying vec3 hairAxis;\n'+s.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
-      float t=guide.x, p=guide.y, len=guide.z;
-      // Short inner locks stay near the neck. The outer layers trail behind.
-      float air=flow.x*mix(.22,1.,smoothstep(.13,.24,len));
+      info=lockInfo;
+      vec3 p=position*1000.;
+      float line=146.-21.*pow(abs(p.x)/62.,3.)+3.*sin(.14*p.x)+1.8*sin(.37*p.x);
+      boundary=mix(1.,smoothstep(-7.,17.,p.y-line),smoothstep(66.,91.,-p.z)*(1.-smoothstep(52.,72.,abs(p.x)))*smoothstep(96.,120.,p.y));
+      radial=normalMatrix*normalize(vec3(position.x,max(-.02,position.y-.108),position.z));
       float drop=max(.088-position.y,0.);
       float flex=smoothstep(0.,.19,drop);
-      float wave=flow.y-9.*drop+.38*sin(p);
-      float bend=sin(wave)+.36*sin(1.61*wave+p);
-      float angle=air*(.64+.095*bend)*smoothstep(0.,.245,drop);
-      transformed.x+=flex*(flow.z*.65+air*(.012*guide.w+.009*bend));
-      transformed.y+=drop*(1.-cos(angle))+.005*air*flex*cos(wave+p);
+      float wave=flow.y-9.*drop+.38*sin(info.x);
+      float air=flow.x*(.82+.17*sin(info.x));
+      float angle=air*(.64+.095*sin(wave))*flex;
+      transformed.x+=flex*(flow.z*.65+air*(.11*position.x+.009*sin(wave)));
+      transformed.y+=drop*(1.-cos(angle))+.005*air*flex*cos(wave+info.x);
       transformed.z+=drop*sin(angle);
-      vec3 direction=normalize(slope);
-      direction.yz=mat2(cos(angle),-sin(angle),sin(angle),cos(angle))*direction.yz;
-      vec3 tangent=normalize(normalMatrix*direction);
-      vec3 viewDir=normalize(-(modelViewMatrix*vec4(transformed,1.)).xyz);
-      vec3 light=normalize(mat3(viewMatrix)*vec3(-.72,.68,-.47));
-      vec3 halfway=normalize(viewDir+light);
-      float alignment=dot(tangent,halfway)+.12;
-      float sheen=exp(-19.*alignment*alignment);
-      float facing=dot(normalMatrix*vec3(guide.w,.45,fibre.y),light);
-      float lit=smoothstep(-.78,.94,facing);
-      float scatter=pow(1.-abs(dot(tangent,viewDir)),2.);
-      strand=vec3(fibre.x,p+t*2.,(.016+.15*sheen+.095*scatter)*lit*lit*smoothstep(.025,.24,t));
-      vColor.rgb*=vec3(1.,.91,.79)*(.45+.55*lit+.19*sin(17.*t+p+air*bend));
-      vColor.rgb+=vec3(.105,.066,.035)*sheen*(.23+lit)*smoothstep(0.,.15,t);
+      vec3 d=axis;
+      d.yz=mat2(cos(angle),-sin(angle),sin(angle),cos(angle))*d.yz;
+      hairAxis=normalMatrix*d;
+    `)
+    s.fragmentShader='uniform vec3 hairLight; varying float boundary; varying vec3 radial; varying vec4 info; varying vec3 hairAxis;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+      vec3 tex=texture2D(map,vMapUv).rgb;
+      float coverage=smoothstep(.08,.48,tex.r)*(1.-smoothstep(.82,1.,abs(info.w)));
+      tex/=max(.48,smoothstep(.04,.72,tex.r));
+      coverage*=smoothstep(.015,.16,info.z)*boundary*(1.-smoothstep(.86,.998,info.z));
+      if(coverage<.83)discard;
+      vec3 L=normalize(mat3(viewMatrix)*hairLight);
+      vec3 D=normalize(hairAxis);
+      vec3 H=normalize(L+vec3(0.,0.,1.));
+      float angle=dot(D,H)+.08+.055*sin(info.x);
+      float gloss=exp(-30.*angle*angle);
+      float glint=exp(-155.*(angle-.21)*(angle-.21));
+      float depth=.84+.16*cos(info.x*2.34+3.*info.z);
+      float streak=.89+.11*cos(21.*info.w+info.x)*max(0.,1.-fwidth(info.w)*5.);
+      float root=smoothstep(.055,.64,info.z);
+      diffuseColor.rgb=pow(tex,vec3(2.1))*mix(vec3(.21,.15,.11),vec3(.61,.56,.51),root)*info.y;
+      float sideLight=smoothstep(-.65,1.,dot(normalize(radial),L));
+      float rim=pow(1.-abs(normalize(radial).z),3.);
+      diffuseColor.rgb*=(.41+.87*sideLight)*depth*streak;
+      diffuseColor.rgb+=vec3(.18,.134,.095)*(gloss+.29*glint)*tex.r*(.18+sideLight)+vec3(.23,.14,.068)*rim;
     `)
   }
-
-  // Clamp the subpixel contrast in the low resolution pass.
-  if(mobile){
-    const attr=g.attributes.color
-    for(let i=0;i<attr.count;i++){
-      const y=g.attributes.position.getY(i)
-      const mix=.56,base=.29-.18*T.MathUtils.smoothstep(y,.09,.2)
-      attr.setXYZ(i,attr.getX(i)*mix+base*.44,attr.getY(i)*mix+base*.262,attr.getZ(i)*mix+base*.118)
-    }
+  const edges=material.clone()
+  edges.transparent=true
+  edges.depthWrite=false
+  edges.forceSinglePass=true
+  edges.onBeforeCompile=s=>{
+    material.onBeforeCompile(s)
+    s.fragmentShader=s.fragmentShader.replace('if(coverage<.83)discard;',
+      'if(coverage>=.83||coverage<.02)discard; diffuseColor.a=coverage;')
   }
-  const wisps=m.clone()
-  wisps.transparent=true
-  wisps.opacity=inGame ? .62 : 1
-  wisps.depthWrite=false
-  wisps.forceSinglePass=true
-  wisps.onBeforeCompile=shader=>{
-    m.onBeforeCompile(shader)
-    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
-      diffuseColor.a*=.64*(1.-smoothstep(.08,1.,abs(edge)));
-      #include <opaque_fragment>
-    `)
+  const veil=edges.clone()
+  veil.onBeforeCompile=s=>{
+    material.onBeforeCompile(s)
+    s.fragmentShader=s.fragmentShader.replace('if(coverage<.83)discard;', 'diffuseColor.a=.39*smoothstep(.04,.23,info.z)*(1.-smoothstep(.15,1.,abs(info.w)));')
   }
-  g.addGroup(0,split,0)
-  g.addGroup(split,indices.length-split,1)
-  const strands=new T.Mesh(g,[m,wisps])
-  strands.frustumCulled=false
-  head.add(strands)
-  return (lift,time,drift)=>flow.set(lift,time,drift)
+  g.addGroup(0,veilStart,0)
+  g.addGroup(0,veilStart,1)
+  g.addGroup(veilStart,index.length-veilStart,2)
+  const hair=new T.Mesh(g,[material,edges,veil])
+  hair.frustumCulled=false
+  head.add(hair)
+  return (lift,time,drift,key)=>{
+    flow.set(lift,time,drift)
+    if(key)lighting.copy(key)
+  }
 }

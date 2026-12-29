@@ -2,14 +2,14 @@
 <title>Alpine • Portrait studio</title>
 <style>html,body{height:100%}#loading{position:fixed;top:44%;width:100%;text-align:center}body{margin:0;background:radial-gradient(ellipse at center,#657479,#14191e);color:#fff;font:14px system-ui}canvas{display:block;touch-action:none}section{position:absolute;bottom:0;left:0;right:0;padding:20px;display:flex;gap:14px;flex-wrap:wrap;justify-content:center;background:#0b1016ad}label{display:flex;gap:5px}input{accent-color:#fc6;width:11vw}button{background:#fc6;border:none;padding:6px 14px;border-radius:5px}</style>
 <div id="loading" role="status">Loading portrait…</div>
-<section><label>Angle<input id="yaw" type="range" min="-180" max="180" value="0"></label><label>Key light<input id="key" type="range" min="-3" max="3" step=".01" value="1"></label><label>Zoom<input type="range" id="zoom" min="27" max="90" value="64"></label><label>Smile<input id="smile" type="range" value="40"></label><label>Wind<input id="wind" type="range" value="0"></label><button id="spin">Rotate</button></section>
+<section><label>Angle<input id="yaw" type="range" min="-180" max="180" step=".01" value="0"></label><label>Key light<input id="key" type="range" min="-3" max="3" step=".01" value="1"></label><label>Zoom<input type="range" id="zoom" min="27" max="90" value="64"></label><label>Smile<input id="smile" type="range" value="40"></label><label>Wind<input id="wind" type="range" value="0"></label><button id="spin">Rotate</button></section>
 <script type="module">
 const loading=document.querySelector('#loading')
 try {
 const [T,{model:loadRider},{flowingHair}]=await Promise.all([
   import('./three.module.min.js'),
-  import('./passenger.js?v=12701f4'),
-  import('./hair.js?v=12701f4')
+  import('./passenger.js?v=portrait16'),
+  import('./hair.js?v=portrait16')
 ])
 const s=new T.Scene(),c=new T.PerspectiveCamera(37,1,.01,10),r=new T.WebGLRenderer({alpha:true,antialias:true})
 document.body.append(r.domElement)
@@ -19,18 +19,22 @@ const rider=await loadRider(new T.TextureLoader().setPath('/assets/alps/'),'ride
 const model=new T.Group();model.add(rider.mesh);s.add(model)
 rider.mesh.position.copy(rider.rest[5]).negate()
 const hair=flowingHair(rider.joint[5])
-const light=new T.DirectionalLight(0xfff4e6,2.2)
-s.add(light,new T.HemisphereLight(0xfffaff,0xffdbcc,1.55))
-let rotate=false
+const light=new T.DirectionalLight(0xfff4e6,2.12)
+s.add(light,new T.HemisphereLight(0xfffaff,0xffdbcc,1.14))
+const rim=new T.DirectionalLight(0xffe1b4,2.5)
+rim.position.set(-2,1,1.9)
+s.add(rim)
+let rotate=false,lastTime=0
 spin.onclick=()=>{rotate=!rotate;spin.textContent=rotate?'Stop':'Rotate'}
 r.domElement.onpointermove=e=>{if(e.buttons)yaw.value=+yaw.value+e.movementX*.45}
 function draw(ms){
-  if(rotate)yaw.value=(ms*.035+180)%360-180
+  if(rotate)yaw.value=(Number(yaw.value)+Math.min(80,ms-lastTime)*.035+180)%360-180
+  lastTime=ms
   model.rotation.y=yaw.value*Math.PI/180
   c.position.set(0,.075,-zoom.value*.01/Math.min(1,c.aspect*1.32));c.lookAt(0,.075,0)
   light.position.set(key.value,1,-1.6)
   rider.animateHead?.([Math.max(0,1-Math.abs(ms%3900-3100)/98),smile.value/100,0],rider.expression)
-  hair(wind.value/100,ms*.001,0);r.render(s,c)
+  hair(wind.value/100,ms*.001,0,light.position);r.render(s,c)
 }
 draw(0)
 loading.hidden=true

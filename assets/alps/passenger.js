@@ -1,4 +1,4 @@
-import {portrait} from './lena.js'
+import {portrait} from './lena.js?v=portrait16'
 import {surfaceDetail,jacket} from './portrait.js'
 import {refine} from './refine.js'
 import {wardrobe} from './styling.js'
@@ -31,7 +31,7 @@ export async function model(loader,name){
     const neck=[]
     for(let i=0;i<indices[1].length;i+=3){
       const tri=indices[1].slice(i,i+3)
-      if(tri.every(j=>vertices[13*j+4]<8960&&vertices[13*j+1]<15440&&(vertices[13*j+1]<15000||vertices[13*j+2]>-110)))neck.push(...tri)
+      if(tri.every(j=>vertices[13*j+4]<8960&&vertices[13*j+1]<15325&&(vertices[13*j+1]<15000||vertices[13*j+2]>-110)))neck.push(...tri)
     }
     indices[1]=neck
     indices[2]=[]
@@ -48,7 +48,7 @@ export async function model(loader,name){
     weights.push(...vertices.slice(k+9,k+13))
   }
   // Keep the brow arch relaxed while preserving the eyelid vertices.
-  if(name==='rider')for(const i of new Set(indices[1])){
+  if(name==='rider'&&!head)for(const i of new Set(indices[1])){
     const u=Math.abs(uv[2*i]-.5),v=uv[2*i+1]
     const arch=Math.exp(-(((v-.768)/.038)**2+((u-.085)/.066)**2))
     uv[2*i+1]+=.008*arch*Math.min(1,(u-.047)/.032)
@@ -65,11 +65,15 @@ export async function model(loader,name){
     const y=pos[i*3+1]
     const x=Math.abs(pos[i*3])
     const overlap=(1-T.MathUtils.smoothstep(y,1.39,1.414))*(1-T.MathUtils.smoothstep(x,.068,.1))
+    // Extend the weighted neck behind the jaw through head turns.
+    const jaw=head?T.MathUtils.smoothstep(y,1.483,1.512):0
+    pos[i*3+1]+=.031*jaw
+    pos[i*3+2]+=.004*jaw
     pos[i*3+1]-=.007*overlap
     pos[i*3+2]-=.003*overlap
   }
   // Tuck the old cap below the swept part, blending into the hairline.
-  if(name==='rider')for(const group of [indices[1],indices[2]]){
+  if(name==='rider'&&!head)for(const group of [indices[1],indices[2]]){
     for(const i of new Set(group)){
       const root=T.MathUtils.smoothstep(pos[3*i+1],1.673,1.717)
       pos[3*i+1]-=.013*root
