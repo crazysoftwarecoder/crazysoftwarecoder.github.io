@@ -1,7 +1,7 @@
 import {portrait} from './lena.js?v=portrait16'
 import {surfaceDetail,jacket} from './portrait.js'
 import {refine} from './refine.js'
-import {wardrobe} from './styling.js'
+import {wardrobe} from './styling.js?v=fit1'
 // Adapted Microsoft Rocketbox, Male_Adult_07 and Female_Party_01.
 // https://github.com/microsoft/Microsoft-Rocketbox (see rocketbox-license.txt)
 // Blender world-space bind positions and UVs are stored in ten-thousandths.
@@ -107,6 +107,7 @@ export async function model(loader,name){
     })
   }
   refine(geo,geo.morphAttributes.position)
+  if(name==='rider')shapeRider(geo)
   const mesh=new T.SkinnedMesh(geo,materials)
   mesh.frustumCulled=false
   mesh.normalizeSkinWeights()
@@ -119,6 +120,11 @@ export async function model(loader,name){
   })
   mesh.updateMatrixWorld(true)
   mesh.bind(new T.Skeleton(joint))
+  // Shorten the neck while moving the head and hair together.
+  if(name==='rider'){
+    rest[5].y-=.016
+    joint[5].position.copy(rest[5])
+  }
   if(name==='rider')wardrobe(materials,joint[5],rest[5])
   if(name==='driver')jacket(materials[0])
   const expression=new T.Vector3()
@@ -185,4 +191,34 @@ function portraitLight(material,rider,expression){
   }
   // Wardrobe adds a second shader variant on the passenger.
   material.customProgramCacheKey=()=>style.toString()
+}
+
+// Sculpt after subdivision so the silhouette follows a continuous curve.
+// Use bind coordinates to keep duplicated UV boundaries coincident.
+function shapeRider(geo){
+  const p=geo.attributes.position
+  const ramp=T.MathUtils.smoothstep
+  const bell=t=>Math.exp(-t*t)
+  for(let i=0;i<p.count;i++){
+    const x=Math.abs(p.getX(i)),y=p.getY(i),z=p.getZ(i)
+    if(x>.205||y<.69||y>1.41)continue
+    if(z>0){
+      const seat=ramp(z,.07,.16)*ramp(y,.72,.8)*(1-ramp(y,.96,1.04))
+      const curve=.226-.99*(x-.059)**2-5.3*(y-.895)**2
+      const waist=ramp(y,1.021,1.067)*(1-ramp(y,1.105,1.147))*ramp(z,-.005,.042)
+      const lumbar=.108-.32*(y-1.083)+3.8*(y-1.083)**2-3.72*x*x
+      p.setZ(i,z+seat*(curve-z)*.94+waist*(lumbar-z))
+    }else if(y>1.155&&y<1.39){
+      const panel=ramp(-z,.035,.119)*(1-ramp(x,.092,.152))
+      // Match the upper slope to the lower elliptical arc at its apex.
+      const h=y-1.235
+      const contour=h<0 ? .112+.087*Math.sqrt(Math.max(0,1-(h/.066)**2))
+        : .199-7.8*h*h+13*h*h*h
+      const weight=ramp(y,1.169,1.18)*(1-ramp(y,1.319,1.359))
+      const target=-contour+5.9*(x-.064)**2
+      const fold=bell(x/.019)*ramp(y,1.212,1.283)*(1-ramp(y,1.31,1.363))
+      p.setZ(i,z+panel*(weight*(target-z)*.91+.012*fold))
+    }
+  }
+  geo.computeVertexNormals()
 }

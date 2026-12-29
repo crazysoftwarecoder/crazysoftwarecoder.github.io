@@ -161,10 +161,13 @@ export function boarding(body,side,{mesh,rest,joint,expression,animateHead}){
   const cycleDistance=-clip[clip.length-1][2]/1000
   const bones=joint.map(()=>({q:new T.Quaternion(),p:new T.Vector3()}))
   const dest=new T.Quaternion()
-  function stride(u,weight){
+  function cycleAt(u){
     const i=Math.min(99,Math.floor(u*100))
     const distance=T.MathUtils.lerp(path[i],path[i+1],u*100-i)
-    const phase=(distance/cycleDistance+(female?.52:.035))%1
+    return (distance/cycleDistance+(female?.52:.035))%1
+  }
+  function stride(u,weight){
+    const phase=cycleAt(u)
     const frame=phase*(clip.length-1),k=Math.floor(frame),frac=frame-k
     const a=clip[k],b=clip[k+1],value=j=>T.MathUtils.lerp(a[j],b[j],frac)*.001
     const route=approach(u)
@@ -311,9 +314,9 @@ export function boarding(body,side,{mesh,rest,joint,expression,animateHead}){
       if(female&&face.length>=8){
         // Offset soft tissue behind pelvic rotation and settle at foot plant.
         const weight=gait+.65*stepOut*(1-stepOut)*4
-        const stride=gait?phase:stepOut*2*PI
+        const stride=(gait?cycleAt(walk):stepOut)*2*PI
         face[5]=weight*sin(stride-.72)
-        face[6]=weight*(.73*sin(2*stride-.86)+.27*sin(4*stride-.57))
+        face[6]=weight*(1.32*sin(2*stride-1.12)+.32*sin(4*stride-.81))
         face[7]=seatedWeight
         // Small delayed response to each footfall. The fitted bodice and
         // underlying mesh share the same weights, fading to zero at the straps.

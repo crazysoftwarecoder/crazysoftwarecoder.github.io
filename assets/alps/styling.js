@@ -71,6 +71,10 @@ export function wardrobe([body,head,hair]){
       vec3 panel=vec3(position.x*4.5-sign(position.x)*.56*exp(-abs(position.x)*48.),
         (position.y-.899)*7.,1.);
       objectNormal=normalize(mix(objectNormal,normalize(panel),join));
+      float lumbar=smoothstep(1.016,1.069,position.y)*(1.-smoothstep(1.104,1.154,position.y))
+        *smoothstep(.0,.05,position.z);
+      vec3 backNormal=normalize(vec3(7.44*position.x,.32-7.6*(position.y-1.083),1.));
+      objectNormal=normalize(mix(objectNormal,backNormal,lumbar));
       // Bridge the old garment cuffs in bind space, before skinning.
       float upper=smoothstep(.68,.755,position.y)*(1.-smoothstep(.79,.85,position.y));
       float lower=smoothstep(.355,.42,position.y)*(1.-smoothstep(.444,.49,position.y));
@@ -112,11 +116,11 @@ export function wardrobe([body,head,hair]){
         float fabric=1.-smoothstep(.065,.174,c.r-c.b);
         // Keep the scoop edge continuous across the overlapping neckline meshes.
         if(y>1.19 && y<1.43 && bindPoint.z<.0 && x<.116){
-          float edge=1.299+.049*pow(x/.11,1.72);
+          float edge=1.269+.079*pow(x/.11,1.43);
           float rim=smoothstep(edge-.0015,edge+.0015,y);
           float blend=(1.-smoothstep(.072,.115,x))*(1.-smoothstep(1.395,1.43,y));
-          float shade=exp(-pow(x/.016,2.))*(1.-smoothstep(1.26,1.326,y));
-          vec3 neckline=skin*(.98+.08*grain)*(1.-.42*shade);
+          float shade=exp(-pow(x/.012,2.))*(1.-smoothstep(1.287,1.345,y));
+          vec3 neckline=skin*(.98+.08*grain)*(1.-.56*shade);
           c=mix(c,neckline,blend*rim);
           fabric=mix(fabric,1.-rim,blend);
         }
@@ -135,7 +139,7 @@ export function wardrobe([body,head,hair]){
       diffuseColor.rgb=c*mix(vec3(1.),vec3(1.06,.975,.94)+.085*dew,exposed);
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
-      roughnessFactor=mix(roughnessFactor,.41-.124*film-.115*dew,exposed);
+      roughnessFactor=mix(roughnessFactor,.49-.105*film-.115*dew,exposed);
     `).replace('#include <opaque_fragment>',`
       float weave=fibre(vMapUv*.48);
       outgoingLight*=1.+mix(.11*weave,.08*pores(vMapUv*.51),exposed);
