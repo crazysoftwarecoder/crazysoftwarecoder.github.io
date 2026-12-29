@@ -34,11 +34,21 @@ export async function portrait(loader,light=matchMedia('(pointer:coarse)').match
   map.colorSpace=T.SRGBColorSpace
   map.anisotropy=4
   const root=new T.Group(),gaze=new T.Vector2()
+  root.name='PassengerPortrait'
   const skin=new T.MeshStandardMaterial({map,roughness:.57,bumpMap:map,bumpScale:.00009,side:T.DoubleSide})
   skin.onBeforeCompile=s=>{
-    s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
+    s.vertexShader='varying vec3 scalp;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      scalp=position*1000.;
+    `)
+    s.fragmentShader='varying vec3 scalp;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
       float rim=1.-abs(dot(normal,normalize(vViewPosition)));
       outgoingLight+=diffuseColor.rgb*(.19+.15*rim)+vec3(.063,.021,.012)*rim*rim;
+      // Feather the warm shadow into the irregular edge of the hair.
+      float edge=abs(scalp.x)/59.;
+      float line=146.-19.*edge*edge*edge+2.2*sin(scalp.x*.13)+1.2*sin(scalp.x*.33);
+      float roots=smoothstep(-9.,11.,scalp.y-line)*smoothstep(85.,119.,scalp.y);
+      outgoingLight*=mix(vec3(1.),vec3(.48,.36,.27),roots);
       #include <opaque_fragment>
     `)
   }
