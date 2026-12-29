@@ -217,7 +217,11 @@ function shapeRider(geo){
       const weight=ramp(y,1.169,1.18)*(1-ramp(y,1.319,1.359))
       const target=-contour+5.9*(x-.064)**2
       const fold=bell(x/.019)*ramp(y,1.212,1.283)*(1-ramp(y,1.31,1.363))
-      p.setZ(i,z+panel*(weight*(target-z)*.91+.012*fold))
+      const surface=z+panel*(weight*(target-z)*.91+.012*fold)
+      // Compress projection beyond the ribcage, tapering into the straps and hem.
+      const fit=ramp(y,1.155,1.194)*(1-ramp(y,1.32,1.39))
+      const depth=Math.max(0,-surface-.078)
+      p.setZ(i,surface+.33*fit*depth*ramp(depth,0,.035))
     }
   }
   geo.computeVertexNormals()
