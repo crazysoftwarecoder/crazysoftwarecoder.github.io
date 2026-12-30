@@ -221,7 +221,9 @@ function shapeRider(geo){
       // Compress projection beyond the ribcage, tapering into the straps and hem.
       const fit=ramp(y,1.155,1.194)*(1-ramp(y,1.32,1.39))
       const depth=Math.max(0,-surface-.078)
-      p.setZ(i,surface+.33*fit*depth*ramp(depth,0,.035))
+      const taper=fit*ramp(-z,.005,.08)*(1-ramp(x,.135,.185))
+      p.setX(i,p.getX(i)*(1-.075*taper))
+      p.setZ(i,surface+.51*fit*depth*ramp(depth,0,.035))
     }
   }
   geo.computeVertexNormals()
