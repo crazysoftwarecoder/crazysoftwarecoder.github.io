@@ -10,13 +10,13 @@ import {tireWake} from './wake.js'
 import {interior,rearView} from './interior.js'
 import {optics} from "./optics.js"
 import {lakeside} from "./lakeside.js"
-import {reflections} from './reflections.js'
+import {reflections} from './reflections.js?v=panorama1'
 import {alpineLake} from './lake.js'
 import {chalet} from './chalet.js'
 import {geology} from './geology.js'
 import {forest} from './forest.js'
 import * as T from './three.module.min.js'
-import {buildM4} from './m4.js'
+import {buildM4} from './m4.js?v=panorama1'
 import {curvature,snow,bank,heading,elevation,grade,clamp,lengthM} from './physics.js'
 const {sin,cos,abs,PI,max,min,floor}=Math
 const points=[new T.Vector3()]
@@ -113,7 +113,6 @@ export async function world(canvas){
   // Roadside world geometry is built once and culled by 80 m sectors.
   const car=buildM4(scene,rear,skyline.uniforms,people,point)
   const chassis=scene.children.at(-1)
-  const capture=reflections(renderer,scene,chassis,mobile)
   function solid(color,props={}){
     return new T.MeshStandardMaterial({color,side:T.DoubleSide,...props})
   }
@@ -177,6 +176,7 @@ export async function world(canvas){
   }
   const black=solid(0x171819)
   const {treeShapes,leaves,frost,trunk,wood,tuft,grassMaterial,broadleaf,shrub,wildflower,animate}=forest()
+  const capture=reflections(renderer,scene,chassis,mobile,skyline.uniforms,treeShapes)
   const cube=new T.BoxGeometry()
   const formations=geology(rock,ice,snowyRock)
   const houses=[chalet(0),chalet(1),chalet(2)]

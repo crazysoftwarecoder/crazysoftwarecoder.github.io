@@ -1,28 +1,37 @@
 import * as T from './three.module.min.js'
 
-// A pair of broad perspective probes, updated on separate frames. The alpha
-// channel marks sky pixels, where the original full resolution sky stays sharp.
-export function reflections(renderer,scene,frame,mobile=false){
-  const range=mobile?25:42
-  const camera=new T.PerspectiveCamera(127,1.95,.18,range)
+import {horizonGLSL} from './horizon.js'
+
+// Four overlapping views cover the horizontal circle. Keep each projection
+// paired with its own capture pose while the car moves between updates.
+export function reflections(renderer,scene,frame,mobile,sky,trees=[]){
+  // Older cached world modules pass only the first four arguments.
+  sky??=scene.children.find(o=>o.material?.uniforms?.lake).material.uniforms
+  const simplified=new Map(trees.slice(0,3).map((g,i)=>[g,trees[i+3]]))
+  const range=mobile?30:48
+  const camera=new T.PerspectiveCamera(108,1,.16,range)
   const probeScene=new T.Scene()
-  const probe=()=>({
-    target:new T.WebGLRenderTarget(mobile?160:320,mobile?82:164,{stencilBuffer:false}),
-    matrix:new T.Matrix4().multiplyScalar(0),time:-Infinity
-  })
-  const front=probe(),back=probe()
+  const size=mobile?144:288
+  const views=Array.from({length:4},()=>({
+    target:new T.WebGLRenderTarget(size,size,{stencilBuffer:false}),
+    matrix:new T.Matrix4().multiplyScalar(0)
+  }))
   const uniforms={
-    frontMap:{value:front.target.texture},backMap:{value:back.target.texture},
-    frontVP:{value:front.matrix},backVP:{value:back.matrix}
+    lakeSky:sky.lake,peakSky:sky.peaks,framing:sky.framing,dusk:sky.dusk,
+    localMaps:{value:views.map(v=>v.target.texture)},
+    localVP:{value:views.map(v=>v.matrix)}
   }
   const environment=`
-    uniform sampler2D frontMap, backMap;
-    uniform mat4 frontVP, backVP;
-    vec4 reflectedScene(vec4 clip,sampler2D tex){
-      vec2 uv=clip.xy/max(.0001,clip.w);
+    uniform sampler2D localMaps[4], lakeSky, peakSky;
+    uniform mat4 localVP[4];
+    uniform float dusk;
+    ${horizonGLSL}
+    vec4 reflectedScene(vec4 clip,sampler2D tex,inout float total){
+      vec2 uv=clip.xy/max(.001,clip.w);
       float edge=max(abs(uv.x),abs(uv.y));
-      float weight=(1.-smoothstep(.67,.985,edge))*step(.001,clip.w);
-      return texture2D(tex,.5+.5*uv)*weight;
+      float weight=(1.-smoothstep(.54,.99,edge))*step(.001,clip.w);
+      total+=weight;
+      return texture2D(tex,clamp(.5+.5*uv,0.,1.))*weight;
     }
   `
   const paint=new Set()
@@ -43,12 +52,21 @@ export function reflections(renderer,scene,frame,mobile=false){
         // Reproject every frame, including between captures. Downward rays
         // meet nearby asphalt sooner than rays across the road to the trees.
         vec3 worldP=cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz;
-        float depth=mix(14.,2.1,smoothstep(.0,.48,-rayLocal.y));
+        float depth=mix(10.,2.8,smoothstep(.0,.48,-rayLocal.y));
         vec4 hit=vec4(worldP+rayLocal*depth,1.);
-        vec4 local=reflectedScene(frontVP*hit,frontMap)+reflectedScene(backVP*hit,backMap);
+        float total=0.;
+        vec4 local=vec4(0.);
+        ${views.map((_,i)=>`local+=reflectedScene(localVP[${i}]*hit,localMaps[${i}],total);`).join('\n')}
+        local/=max(1.,total);
+        vec2 pano=horizonUV(rayLocal);
+        vec3 distant=mix(texture2D(lakeSky,pano).rgb,
+          texture2D(peakSky,vec2(pano.x,pano.y-framing.x+.35)).rgb,framing.w);
+        distant=mix(distant,vec3(.12,.29,.49),smoothstep(.87,1.,pano.y));
         float grazing=pow(1.-clamp(dot(normal,viewDirLocal),0.,1.),3.);
-        float reflectivity=${fascia?'(.038+.42*grazing)':'(.12+.6*grazing)'};
-        outgoingLight=outgoingLight*(1.-local.a*reflectivity)+local.rgb*reflectivity;
+        float gloss=${fascia?'(.065+.38*grazing)':'(.20+.61*grazing)'};
+        float skyWeight=smoothstep(-.08,.15,rayLocal.y)*(.54+.46*grazing);
+        vec3 coat=mix(outgoingLight,distant*(1.-.35*dusk),gloss*skyWeight);
+        outgoingLight=coat*(1.-local.a*gloss)+local.rgb*gloss;
         #include <opaque_fragment>
       `)
     }
@@ -64,14 +82,14 @@ export function reflections(renderer,scene,frame,mobile=false){
   let drawCount=0,instanceCount=0
   function finish(m){
     if(!basic.has(m))basic.set(m,new T.MeshBasicMaterial({
-      color:m.color.clone().multiplyScalar(.72),map:m.map,side:T.DoubleSide,
+      color:m.color.clone().multiplyScalar(.97),map:m.map,side:T.DoubleSide,
       vertexColors:m.vertexColors,alphaTest:m.alphaTest
     }))
     return basic.get(m)
   }
   function submit(source){
-    if(!source.isMesh||source.material.isShaderMaterial||source.material.transparent)return
-    const geo=source.geometry
+    if(!source.isMesh||Array.isArray(source.material)||source.material.isShaderMaterial||source.material.transparent)return
+    const geo=simplified.get(source.geometry)??source.geometry
     if(!geo.boundingSphere)geo.computeBoundingSphere()
     let draw
     if(source.isInstancedMesh){
@@ -120,24 +138,31 @@ export function reflections(renderer,scene,frame,mobile=false){
     draw.visible=true
   }
   const oldColor=new T.Color()
-  let last=-Infinity,previousHood=false
+  let last=-Infinity,previousHood,step=0
+  const origin=new T.Vector3()
+  // Prioritize the road ahead in bonnet view. Refresh a single face per
+  // tick to avoid a burst of extra scene renders on mobile.
+  const chase=[0,2,1,3],bonnet=[0,1,0,3,2]
   return function capture(a,h,hood,frameCost=16){
-    const reset=a.time<last||previousHood!==hood
-    const cadence=(mobile?11:24)*(frameCost>25?.55:1)
-    if(!reset&&a.time-last<1/cadence&&a.time>=last)return
-    if(!reset&&a.v<.15&&a.time-last<.45)return
+    // The driving clock stands still during the delivery sequence.
+    const now=sky.seconds.value
+    const reset=now<last||previousHood!==hood||origin.distanceToSquared(frame.position)>144
+    const cadence=(mobile?24:48)*(frameCost>25?.6:1)
+    if(!reset&&now-last<(a.v<.15 ? .1 : .95/cadence))return
     if(reset){
-      front.time=back.time=-Infinity
-      front.matrix.multiplyScalar(0)
-      back.matrix.multiplyScalar(0)
+      step=0
+      for(const v of views)v.matrix.multiplyScalar(0)
     }
     previousHood=hood
-    const forward=hood||front.time<=back.time
-    const selected=forward?front:back
-    last=selected.time=a.time
-    camera.position.copy(frame.position)
-    camera.position.y+=.98
-    camera.rotation.set(forward?.18:0,-h-a.angle+(forward?0:Math.PI),0,'YXZ')
+    const order=hood?bonnet:chase
+    const index=order[step++%order.length],selected=views[index]
+    last=now
+    origin.copy(frame.position)
+    camera.position.copy(origin)
+    camera.position.y+=1.02
+    camera.quaternion.copy(frame.quaternion)
+    camera.rotateY(index*Math.PI*.5)
+    camera.rotateX(.12)
     camera.updateMatrixWorld()
     selected.matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
     frustum.setFromProjectionMatrix(selected.matrix)

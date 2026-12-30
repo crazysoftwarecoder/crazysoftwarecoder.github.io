@@ -2,7 +2,6 @@ import {wreckEffects} from './wreck.js'
 import {bodyDamage,breakaways,bonnetMotion} from './damage.js'
 import {boarding} from './boarding.js'
 import {pane,surround} from './windscreen.js'
-import {horizonGLSL} from './horizon.js'
 import * as T from './three.module.min.js'
 
 export function buildM4(scene,map,sky,people,point){
@@ -130,27 +129,8 @@ export function buildM4(scene,map,sky,people,point){
     const z=-2.389+1.565*k/31
     return Array.from({length:71},(_,j)=>hoodShape(j/35-1,z))
   })
-  // The rough base coat samples the prefiltered environment. The lacquer also
-  // reflects the current high-resolution skyline along each hood normal.
   const lacquer=paint.clone()
   lacquer.envMapIntensity=.62
-  if(sky)lacquer.onBeforeCompile=shader=>{
-    Object.assign(shader.uniforms,{lakeSky:sky.lake,peakSky:sky.peaks,framing:sky.framing})
-    shader.fragmentShader=`
-      uniform sampler2D lakeSky, peakSky;
-      ${horizonGLSL}
-    `+shader.fragmentShader.replace('#include <opaque_fragment>',`
-      vec3 eye=normalize(vViewPosition);
-      vec3 ray=inverseTransformDirection(reflect(-eye,normal),viewMatrix);
-      vec2 pano=horizonUV(ray);
-      vec3 summer=texture2D(lakeSky,pano).rgb;
-      vec3 winter=texture2D(peakSky,vec2(pano.x,pano.y-framing.x+.35)).rgb;
-      float fresnel=.04+.96*pow(1.-clamp(dot(eye,normal),0.,1.),5.);
-      float amount=clamp(fresnel+.075,0.,.63)*smoothstep(-.08,.14,ray.y);
-      outgoingLight=mix(outgoingLight,mix(summer,winter,framing.w),amount);
-      #include <opaque_fragment>
-    `)
-  }
   const bonnet=new T.Group(),bay=new T.Group()
   bonnet.add(surface(hoodRows,lacquer))
   bonnet.add(surface(hoodRows.map(row=>row.map(([x,y,z])=>[x,y-.026,z])),trim))
