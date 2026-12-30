@@ -7,7 +7,7 @@ import {horizonGLSL} from './horizon.js'
 export function reflections(renderer,scene,frame,mobile,sky,trees=[]){
   // Older cached world modules pass only the first four arguments.
   sky??=scene.children.find(o=>o.material?.uniforms?.lake).material.uniforms
-  const simplified=new Map(trees.slice(0,3).map((g,i)=>[g,trees[i+3]]))
+  const simplified=new Map(trees.slice(0,trees.length/2).map((g,i)=>[g,trees[i+trees.length/2]]))
   const range=mobile?30:48
   const camera=new T.PerspectiveCamera(108,1,.16,range)
   const probeScene=new T.Scene()

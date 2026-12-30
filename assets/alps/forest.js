@@ -73,19 +73,25 @@ function geometry(position,color,uv,indices){
   return g
 }
 
-// Three silhouettes share the same atlas. Keep the main limbs identical at
+// The silhouettes share the same atlas. Keep the main limbs identical at
 // both distances, and unfold the finer lateral shoots only near the road.
-function conifer(variant,far){
+function conifer(variant,far,rich){
   const rnd=generator(8604+variant),detail=generator(540+variant)
   const position=[],color=[],uv=[],indices=[],flex=[]
   const fir=variant===1,pine=variant===2
-  const base=[.204,.155,.436][variant],layers=[18,21,14][variant]
+  // Long-skirt spruce, silver fir, pine, open larch, columnar fir and
+  // broad mountain pine. The two detail levels use the same branch seeds.
+  const base=[.204,.155,.436,.29,.085,.53][variant],layers=[18,21,14,15,23,12][variant]
   function vertex(x,y,z,u,t,light,bend,phase,bark=false){
     position.push(x,y,z)
     uv.push(u,t)
-    flex.push(u===.5&&t===.5?0:t,phase)
+    // Retain the original wind attribute layout for mobile.
+    if(!rich)flex.push(u===.5&&t===.5?0:t,phase)
     flex.push(bend,phase)
     if(bark)color.push(.108*light,.068*light,.041*light)
+    else if(variant===3)color.push(1.91*light,1.48*light,.62*light)
+    else if(variant===4)color.push(.66*light,.94*light,1.42*light)
+    else if(variant===5)color.push(.84*light,.81*light,.87*light)
     else color.push(light*(fir?.8:pine?1.07:.95),light,light*(fir?1.18:pine?.72:.92))
   }
   function spray(x,y,z,a,size,width,dip,lift,light,phase,parent,twist,cuts){
@@ -107,19 +113,19 @@ function conifer(variant,far){
   for(let i=0;i<layers;i++){
     const f=i/(layers-1)
     const h=base+(1-(1-f)**1.24)*(.983-base)
-    const radius=[.178,.126,.203][variant]*(1-.965*f)**(pine?.66:.91)
-    const count=(pine?6:7)-(f>.76?2:0)
+    const radius=[.178,.126,.203,.189,.109,.234][variant]*(1-.965*f)**(pine?.66:variant===5?.46:.91)
+    const count=(variant===3?5:pine?6:7)-(f>.76?2:0)
     const azimuth=i*2.4+rnd()*.95
     for(let j=0;j<count;j++){
       const a=azimuth+2*PI*(j+rnd()*.72)/count
-      const len=radius*(.65+.56*rnd())*(pine?(.67+.39*sin(PI*f)):1)
+      const len=radius*(.65+.56*rnd())*(pine?(.67+.39*sin(PI*f)):variant===5?.68+.52*sin(PI*f):1)
       const dx=cos(a),dz=sin(a)
       const y=h+(.5-rnd())*.062*(1-f)
-      const lift=.19+.2*rnd()+(pine?.19:0)+.73*f**6
-      const dip=(pine?.38:fir?.51:.81)*(1-.72*f)+.31*rnd()
+      const lift=.19+.2*rnd()+(pine?.19:variant===5?.07:0)+.73*f**6
+      const dip=(pine?.38:fir?.51:variant===3?.29:variant===5?.47:.81)*(1-.72*f)+.31*rnd()
       const phase=2*PI*rnd(),light=.63+.52*rnd()+.29*f,twist=.84*rnd()-.42
       if(far&&i%2&&i<layers-4)continue
-      const width=len*(far?.68:.35)+.006
+      const width=len*(far?.68:variant===3?.24:.35)+.006
       spray(0,y,0,a,len,width,dip,lift,light,phase,0,twist,far?1:3)
       if(far||f>.85)continue
       // A visible woody spine and two or three angled sprays break up the
@@ -168,8 +174,9 @@ function verge(){
   return geometry(position,color,null,indices)
 }
 
-export function forest(){
-  const treeShapes=Array.from({length:6},(_,i)=>conifer(i%3,i>=3))
+export function forest(rich=false){
+  const species=rich?6:3
+  const treeShapes=Array.from({length:2*species},(_,i)=>conifer(i%species,i>=species,rich))
   function foliage(winter){
     return new T.MeshLambertMaterial({
       map:needles(winter),alphaTest:.32,alphaToCoverage:true,

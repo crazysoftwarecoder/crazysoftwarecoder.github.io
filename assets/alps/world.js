@@ -10,11 +10,11 @@ import {tireWake} from './wake.js'
 import {interior,rearView} from './interior.js'
 import {optics} from "./optics.js"
 import {lakeside} from "./lakeside.js"
-import {reflections} from './reflections.js?v=panorama1'
+import {reflections} from './reflections.js?v=alpine2'
 import {alpineLake} from './lake.js'
 import {chalet} from './chalet.js'
-import {geology} from './geology.js'
-import {forest} from './forest.js'
+import {geology} from './geology.js?v=alpine2'
+import {forest} from './forest.js?v=alpine2'
 import * as T from './three.module.min.js'
 import {buildM4} from './m4.js?v=panorama1'
 import {curvature,snow,bank,heading,elevation,grade,clamp,lengthM} from './physics.js'
@@ -175,10 +175,11 @@ export async function world(canvas){
     `)
   }
   const black=solid(0x171819)
-  const {treeShapes,leaves,frost,trunk,wood,tuft,grassMaterial,broadleaf,shrub,wildflower,animate}=forest()
+  const {treeShapes,leaves,frost,trunk,wood,tuft,grassMaterial,broadleaf,shrub,wildflower,animate}=forest(!mobile)
+  const species=treeShapes.length/2
   const capture=reflections(renderer,scene,chassis,mobile,skyline.uniforms,treeShapes)
   const cube=new T.BoxGeometry()
-  const formations=geology(rock,ice,snowyRock)
+  const formations=geology(rock,ice,snowyRock,mobile?null:stone)
   const houses=[chalet(0),chalet(1),chalet(2)]
   const chunks=[]
   const ridge=s=>clamp((elevation(s)-4)/28,0,1)
@@ -203,6 +204,7 @@ export async function world(canvas){
     const end=start+80
     const winter=snow(start+40)>.48
     const upland=ridge(start+40)>.5
+    const retainingWall=upland&&sin(start/178)>.015
     const village=!winter&&!upland&&(sin((start+35)/46)>.42||start>=4080||start===0)
     const yard=(s,x)=>village&&abs(s-start-35)<9&&x< -6&&x> -23
     const batches=new Map()
@@ -226,6 +228,22 @@ export async function world(canvas){
       root.add(new T.Mesh(meshData(pos,uv,indices),bluff))
     }
     function item(geo,material,p,w,h,d,rot=0,tilt=0){
+      // Position-based variation keeps the route RNG and mobile planting intact.
+      if(!mobile){
+        const seed=sin(p.x*15.83+p.z*7.61)*15731.51
+        const sample=seed-floor(seed)
+        if(material===leaves||material===frost){
+          const grove=sin(p.z*.077+p.x*.12)
+          if(sample<.48)geo=treeShapes[3+(grove>.45?0:grove<-.45?1:2)]
+          const width=.78+.48*sample
+          w*=width
+          d*=1.02+.19*cos(p.z*.77)
+        }else if(material===broadleaf.material){
+          w*=.73+sample*.63
+          d*=1+.23*sin(p.z)
+          h*=1+.21*cos(p.x)
+        }
+      }
       const key=geo.id+'-'+material.id
       if(!batches.has(key))batches.set(key,{geo,material,mats:[]})
       const q=new T.Quaternion().setFromEuler(new T.Euler(0,rot,tilt,'YXZ'))
@@ -293,7 +311,7 @@ export async function world(canvas){
         strip([[4.45*side,.17],[4.78*side,.46],[5.26*side,.74],[5.88*side,.77],[6.4*side,-.04]],ice,4)
       }
     }
-    if(upland&&sin(start/178)>.015){
+    if(retainingWall){
       strip([[-4.68,-.28],[-4.76,1.67],[-5.39,3.62],[-5.85,3.68],[-6.27,0]],masonry,3,false,true)
       strip([[-5.24,3.52],[-5.24,3.74],[-5.9,3.74]],winter?ice:verge,3,false,true)
     }
@@ -365,6 +383,11 @@ export async function world(canvas){
         continue
       }
       const type=floor(random()*3)
+      if(!mobile&&!winter&&type===1&&abs(x)>9&&sin(s*.063+x*.37)>.22){
+        const size=min(14,height*.78)
+        item(broadleaf.geometry,broadleaf.material,p,size,size,size,random()*6)
+        continue
+      }
       item(trunk,wood,p,height,height,height)
       item(treeShapes[type],winter?frost:leaves,p,height,height,height,random()*6)
     }
@@ -442,8 +465,23 @@ export async function world(canvas){
       const r=big?5.4+random()*4.8:.3+random()*1.6
       const ry=r*(.7+random()),rx=min(abs(x)-5.7,r)
       const boulder=formations[floor(random()*formations.length)]
-      const yaw=-heading(s)+(random()-.5)*.5,tilt=random()*.165
-      item(boulder,winter?snowyRock:rock,point(s,x,ground(s,x)-.45),rx,ry,r,yaw,tilt)
+      let yaw=-heading(s)+(random()-.5)*.5,tilt=random()*.165
+      let offset=x,height=ry
+      if(!mobile){
+        yaw+=.55*sin(s*.14)
+        tilt+=.085*cos(s*.36)
+        height*=1+.13*sin(s*.27)
+        // Keep the rotated rock behind the masonry even on steep faces.
+        const rotation=new T.Quaternion().setFromEuler(new T.Euler(0,yaw+heading(s),tilt,'YXZ'))
+        const axis=new T.Vector3(1,0,0).applyQuaternion(rotation.invert())
+        const vertices=boulder.attributes.position
+        let reach=0
+        for(let i=0;i<vertices.count;i++){
+          reach=max(reach,rx*axis.x*vertices.getX(i)+height*axis.y*vertices.getY(i)+r*axis.z*vertices.getZ(i))
+        }
+        offset=min(x,-reach-(retainingWall?6.15:5.62))
+      }
+      item(boulder,winter?snowyRock:rock,point(s,offset,ground(s,offset)-.45),rx,height,r,yaw,tilt)
     }
     if(village){
       const s=start+35,x=-13.5
@@ -455,6 +493,16 @@ export async function world(canvas){
     for(const {geo,material,mats} of batches.values()){
       const mesh=new T.InstancedMesh(geo,material,mats.length)
       mats.forEach((m,i)=>mesh.setMatrixAt(i,m))
+      if(!mobile&&(material===leaves||material===frost||material===broadleaf.material||material===shrub.material)){
+        const tint=new T.Color()
+        mats.forEach(({elements:e},i)=>{
+          const warmth=sin(e[12]*.93+e[14]*.23)
+          const light=1+.27*cos(e[14]*.43+e[12])
+          const shift=material===frost?.08:.32
+          tint.setRGB(1+shift*warmth,1+.33*shift*warmth,1-shift*warmth).multiplyScalar(light)
+          mesh.setColorAt(i,tint)
+        })
+      }
       mesh.castShadow=mesh.receiveShadow=true
       if(material===frost||material===wood)mesh.layers.enable(3)
       if(material.windDepth)mesh.customDepthMaterial=material.windDepth
@@ -542,8 +590,8 @@ export async function world(canvas){
       root.visible=start<s+(mobile?300:390)&&start+80>s-24
       if(root.visible)for(const mesh of root.children){
         if(mesh.isInstancedMesh&&(mesh.material===leaves||mesh.material===frost)){
-          const i=treeShapes.indexOf(mesh.geometry)%3
-          mesh.geometry=treeShapes[i+(start-s>(mobile?48:85)?3:0)]
+          const i=treeShapes.indexOf(mesh.geometry)%species
+          mesh.geometry=treeShapes[i+(start-s>(mobile?48:85)?species:0)]
         }
         if(mesh.material===grassMaterial||mesh.material===wildflower.material)mesh.visible=start-s<(mobile?39:67)
         if(mesh.material===rock||mesh.material===snowyRock)mesh.visible=start-s<240

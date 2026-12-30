@@ -145,10 +145,10 @@ function formation(planes,index){
 // Stone grain is measured in metres rather than scaled with each instance.
 // On snowy slopes the unbroken average normal describes the bed where snow
 // settles. Narrow seams and small crags can then protrude through the surface.
-function limestone(material,snow){
+function limestone(material,snow,stone){
   if(!material?.map)return
   material.vertexColors=true
-  material.customProgramCacheKey=()=>snow?'limestone-snow':'limestone'
+  material.customProgramCacheKey=()=> 'limestone-'+!!snow+'-'+!!stone
   material.onBeforeCompile=shader=>{
     const varyings='varying vec3 vRock; varying vec3 vBed;\n'
     shader.vertexShader=varyings+'attribute vec3 catchment;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
@@ -162,11 +162,23 @@ function limestone(material,snow){
       vec3 stretch=vec3(dot(basis[0],basis[0]),dot(basis[1],basis[1]),dot(basis[2],basis[2]));
       vBed=normalize(basis*(catchment/stretch));
     `)
+    // Sample scree over 53 m and 2.4 m patches alongside the 6.5 m rock.
+    // All three layers cross instance boundaries in world coordinates.
+    if(stone){
+      shader.uniforms.scree={value:stone}
+      shader.fragmentShader='uniform sampler2D scree;\n'+shader.fragmentShader
+    }
     shader.fragmentShader=varyings+shader.fragmentShader.replace('#include <map_fragment>',`
       vec3 bed=normalize(vBed);
       vec3 blend=pow(abs(bed),vec3(3.));
       blend/=max(.001,blend.x+blend.y+blend.z);
       vec3 p=vRock*.155;
+      ${stone?`
+        vec2 slope=vec2(vRock.z+.71*vRock.x,vRock.y+.18*vRock.x);
+        vec3 macro=texture2D(scree,slope*.019).rgb;
+        float fault=sin(.061*slope.x+.094*slope.y)+.54*cos(.31*slope.y-.143*slope.x);
+        p+=.18*macro+.105*vec3(fault,.52*fault,-fault);
+      `:''}
       p.y+=.12*p.x-.22*p.z;
       float seam=abs(fract(.81*p.y+.26*sin(1.7*p.z+1.9*p.x)+.09*sin(4.*p.y))-.5);
       vec3 grain=texture2D(map,p.zy).rgb*blend.x+
@@ -174,6 +186,14 @@ function limestone(material,snow){
                  texture2D(map,p.xy).rgb*blend.z;
       float chip=texture2D(map,p.xz*1.94+p.y*vec2(.33,1.79)).r;
       float rough=clamp((chip-.25)*1.8,-.28,.32);
+      ${stone?`
+        vec3 flakes=texture2D(scree,mat2(.8,.6,-.6,.8)*slope*.41).rgb;
+        float band=smoothstep(-.58,.72,fault+(macro.g-.23)*2.4);
+        float layer=sin(slope.y*2.19+.64*slope.x+fault*2.+rough*2.3);
+        grain=mix(grain,flakes,.11+.28*band);
+        vec3 mineral=mix(vec3(.92,1.05,1.25),vec3(1.76,1.43,1.08),band);
+        diffuseColor.rgb*=mineral*(1.12+.23*layer+.69*macro.g);
+      `:''}
       vec3 grey=vec3(dot(grain,vec3(.3,.55,.15)));
       float fissure=1.-smoothstep(.008,.027,seam+rough*.096);
       diffuseColor.rgb*=mix(grain,grey,.69)*vec3(1.4,1.46,1.54)*(1.+rough-.33*fissure);
@@ -185,6 +205,7 @@ function limestone(material,snow){
         vec3 side=inverseTransformDirection(normal,viewMatrix);
         float ledge=mix(bed.y,side.y,.24);
         float drift=.074*sin(p.x*9.+p.z*2.)+.073*sin(p.z*12.+p.y*8.);
+        ${stone?'drift+=.24*(macro.g-.19)+.095*layer+.075*fault;':''}
         float coverAmount=smoothstep(.145,.55,ledge+drift+rough*.6-.14*fissure);
         vec3 powder=texture2D(cover,p.xz*1.32+p.y*.54).rgb;
         diffuseColor.rgb=mix(diffuseColor.rgb,powder*vec3(.78,.86,.98),coverAmount);
@@ -195,8 +216,8 @@ function limestone(material,snow){
   }
 }
 
-export function geology(rock,ice,snowyRock){
-  if(rock!==ice)limestone(rock)
-  if(snowyRock&&snowyRock!==ice)limestone(snowyRock,ice?.map)
+export function geology(rock,ice,snowyRock,stone){
+  if(rock!==ice)limestone(rock,null,stone)
+  if(snowyRock&&snowyRock!==ice)limestone(snowyRock,ice?.map,stone)
   return formations.map(formation)
 }
