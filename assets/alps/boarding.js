@@ -521,16 +521,22 @@ export function boarding(body,side,{mesh,rest,joint,expression,animateHead}){
         }
       }
       const lift=sign>0?react:ease(after,.68,1.5)
-      const shock=female&&sign<0?0:lift
-      const temple=head.position.clone().add(xyz(sign*.107,.125,.038).applyQuaternion(facing))
+      const shock=female&&sign>0?lift:0
+      // A brief open-handed gesture at the wreck, then hands at the belt.
+      const spread=female?0:lift*(1-ease(after,1.87,2.68))
       const mouth=head.position.clone().add(xyz(.024,.036,-.111).applyQuaternion(facing))
       if(stepOut){
         const rest=hip.clone().add(xyz(sign*.251,-.086,-.072).applyQuaternion(facing))
         const waist=hip.clone().add(xyz(-.184,.124,-.038).applyQuaternion(facing))
         goal.lerp(rest,stepOut)
-        goal.lerp(female?(sign>0?mouth:waist):temple,lift)
-        // Lift hands in front of the face, clear of shoulders and chin.
-        goal.add(xyz(sign*.099,0,-.255).applyQuaternion(facing).multiplyScalar(sin(lift*PI)))
+        if(female){
+          goal.lerp(sign>0?mouth:waist,lift)
+          goal.add(xyz(sign*.099,0,-.255).applyQuaternion(facing).multiplyScalar(sin(lift*PI)))
+        }else{
+          const belt=xyz(sign*.19,.086,-.084)
+          belt.lerp(xyz(sign*.435,.225,-.354),spread)
+          goal.lerp(hip.clone().add(belt.applyQuaternion(facing)),lift)
+        }
       }
       // Leave room for the palm and curl the fingers around the rim.
       const wheelHand=female?0:ease(t,sign>0?.92:.73,1)
@@ -542,7 +548,7 @@ export function boarding(body,side,{mesh,rest,joint,expression,animateHead}){
       reach.setLength(Math.min(reachLimit-.006,Math.max(.12,reach.length()-.08))).add(shoulder)
       if(wheelHand)reach.lerp(wrist.clampLength(.12,reachLimit-.006).add(shoulder),wheelHand)
       const elbow=xyz(sign*.68,-.78,.65).lerp(
-        xyz(sign*(female?.87:1.1),female?-.75:-.23,female&&sign<0?.63:-.66),ease(lift,.05,.68))
+        female?xyz(sign*.87,-.75,sign<0?.63:-.66):xyz(sign*.78,-.52-1.25*spread,.88-.65*spread),ease(lift,.05,.68))
       elbow.lerp(xyz(sign*.41,-.38,1),gait)
       if(sign<0)elbow.lerp(xyz(-.72,-.84,.78),pose)
       chain(arm,shoulder,reach,elbow.applyQuaternion(facing),facing)
