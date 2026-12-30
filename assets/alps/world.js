@@ -100,14 +100,15 @@ export async function world(canvas){
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFSoftShadowMap
   sun.castShadow=true
-  const shadowSize=mobile?1024:2048
+  const shadowSize=mobile?1024:3072
+  const radius=mobile?35:62
   sun.shadow.mapSize.set(shadowSize,shadowSize)
-  Object.assign(sun.shadow.camera,{left:-35,right:35,top:35,bottom:-35,near:1,far:155})
+  Object.assign(sun.shadow.camera,{left:-radius,right:radius,top:radius,bottom:-radius,near:1,far:mobile?155:285})
   sun.shadow.camera.updateProjectionMatrix()
   sun.shadow.normalBias=.025
-  sun.shadow.bias=-.00023
+  sun.shadow.bias=mobile?-.00023:-.00013
   // Quantize the shadow origin in the light plane to prevent crawling edges.
-  const sunlight=new T.Vector3(-53,45,21),texel=70/shadowSize
+  const sunlight=new T.Vector3(-53,45,21),texel=2*radius/shadowSize
   const across=new T.Vector3().crossVectors(sun.up,sunlight).normalize()
   const vertical=new T.Vector3().crossVectors(sunlight,across).normalize()
   // Roadside world geometry is built once and culled by 80 m sectors.
@@ -512,6 +513,28 @@ export async function world(canvas){
     return {start,root}
   }
   for(let s=-80;s<lengthM+500;s+=80)chunks.push(chunk(s))
+  if(!mobile){
+    // Feather the light-space boundary on bends and fade distant receivers
+    // before the next sector or its full-detail trees enter the shadow pass.
+    const softShadow=T.ShaderChunk.shadowmap_pars_fragment.replace('return shadow;',`
+      vec2 edge=abs(shadowCoord.xy-.5);
+      float border=smoothstep(.36,.495,max(edge.x,edge.y));
+      float distanceFade=smoothstep(72.,108.,length(vViewPosition));
+      return mix(shadow,1.,max(border,distanceFade));`)
+    const receivers=new Set()
+    for(const {root} of chunks)for(const mesh of root.children){
+      const m=mesh.material
+      if(mesh.receiveShadow&&(m.isMeshStandardMaterial||m.isMeshLambertMaterial))receivers.add(m)
+    }
+    for(const material of receivers){
+      const compile=material.onBeforeCompile,key=material.customProgramCacheKey()
+      material.customProgramCacheKey=()=>key+'-soft-shadow'
+      material.onBeforeCompile=function(shader,renderer){
+        compile.call(this,shader,renderer)
+        shader.fragmentShader=shader.fragmentShader.replace('#include <shadowmap_pars_fragment>',softShadow)
+      }
+    }
+  }
   const mirror=rearView(renderer,scene,chassis,chunks,mobile)
   let cabin
   const traffic=motorists(scene,point,skyline.uniforms)
@@ -591,12 +614,12 @@ export async function world(canvas){
       if(root.visible)for(const mesh of root.children){
         if(mesh.isInstancedMesh&&(mesh.material===leaves||mesh.material===frost)){
           const i=treeShapes.indexOf(mesh.geometry)%species
-          mesh.geometry=treeShapes[i+(start-s>(mobile?48:85)?species:0)]
+          mesh.geometry=treeShapes[i+(start-s>(mobile?48:145)?species:0)]
         }
         if(mesh.material===grassMaterial||mesh.material===wildflower.material)mesh.visible=start-s<(mobile?39:67)
         if(mesh.material===rock||mesh.material===snowyRock)mesh.visible=start-s<240
         if(mesh.material===shrub.material)mesh.visible=start-s<150
-        mesh.castShadow=(mesh.isInstancedMesh||mesh.userData.solidBarrier)&&mesh.material!==grassMaterial&&start-s<66
+        mesh.castShadow=(mesh.isInstancedMesh||mesh.userData.solidBarrier)&&mesh.material!==grassMaterial&&start-s<(mobile?66:145)
       }
     }
     const tall=width/height<1.1
@@ -719,11 +742,12 @@ export async function world(canvas){
     const evening=T.MathUtils.smoothstep(s,2650,3730)
     sun.color.copy(noon).lerp(late,evening)
     sunlight.set(-48,21-6*evening,-49-8*evening)
+    if(!mobile)sunlight.setLength(148)
     across.crossVectors(sun.up,sunlight).normalize()
     vertical.crossVectors(sunlight,across).normalize()
     sun.intensity=2.5-.66*snow(s)+.29*evening
     scene.fog.density=.00155+high*.00010
-    sun.target.position.copy(point(s+18))
+    sun.target.position.copy(point(s+(mobile?18:29)))
     for(const axis of [across,vertical]){
       const projected=sun.target.position.dot(axis)
       sun.target.position.addScaledVector(axis,Math.round(projected/texel)*texel-projected)
