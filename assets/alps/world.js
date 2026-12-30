@@ -8,7 +8,7 @@ import {horizonGLSL} from './horizon.js'
 import {pass} from './pass.js'
 import {tireWake} from './wake.js'
 import {interior,rearView} from './interior.js'
-import {optics} from "./optics.js"
+import {optics} from "./optics.js?v=shafts1"
 import {lakeside} from "./lakeside.js"
 import {reflections} from './reflections.js?v=alpine2'
 import {alpineLake} from './lake.js'
@@ -519,7 +519,7 @@ export async function world(canvas){
   const updatePass=pass(scene,point,mobile)
   let waterTime=0
   const updateBoats=lakeside(scene,point,heading)
-  const finishFrame=optics(renderer,scene,camera,mobile,sun)
+  const finishFrame=optics(renderer,scene,camera,mobile,sun,skyline.uniforms)
   const updateLake=alpineLake(renderer,scene,skyline.uniforms,mobile)
   // Rubber laid down during a slide follows the banked road, never the camera.
   const marks=new T.InstancedMesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({

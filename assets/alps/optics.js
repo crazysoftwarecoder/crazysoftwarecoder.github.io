@@ -1,4 +1,4 @@
-import {air,sunbeams,sunlightGLSL} from './air.js'
+import {air,motes,sunbeams,sunlightGLSL} from './air.js?v=shafts1'
 import * as T from './three.module.min.js'
 
 // Build exposure from actual ground speed, including lateral drift.
@@ -119,7 +119,7 @@ function edgeBlur(renderer,scene,camera,direct,motion,sun,mobile=false){
 // Reproject the static world between frames. Car and hood are excluded
 // in the depth mask via distance / screen bounds. Nearby moving surfaces
 // should stay sharp while the scenery crosses the camera's field of view.
-export function optics(renderer,scene,camera,mobile,sun){
+export function optics(renderer,scene,camera,mobile,sun,sky){
   const direct=()=>renderer.render(scene,camera)
   const motion=matchMedia('(prefers-reduced-motion: reduce)')
   if(!renderer.capabilities.isWebGL2)return direct
@@ -131,10 +131,13 @@ export function optics(renderer,scene,camera,mobile,sun){
   const dims=new T.Vector2(),prev=new T.Matrix4(),current=new T.Matrix4(),reproj=new T.Matrix4()
   const post=new T.Scene(),screen=new T.OrthographicCamera(-1,1,1,-1,0,1)
   const rays=sunbeams(renderer,camera,screen,sun,target,false)
-  const atmosphere=air(renderer,camera,screen,sun,target)
+  // A cached world module can still call optics without passing the sky.
+  sky??=scene.children.find(o=>o.material?.uniforms?.vapour).material.uniforms
+  const dust=motes(scene,camera,sun,sky)
+  const atmosphere=air(renderer,camera,screen,sun,target,sky)
   const lens=new T.ShaderMaterial({
     uniforms:{
-      ...rays.params,portrait:{value:0},scatter:{value:atmosphere.map},worldColor:{value:target.texture},depthMap:{value:depth},pixels:{value:dims},
+      ...rays.params,portrait:{value:0},meter:{value:atmosphere.exposure},scatter:{value:atmosphere.map},worldColor:{value:target.texture},depthMap:{value:depth},pixels:{value:dims},
       reprojection:{value:reproj},strength:{value:0},shutter:{value:0},cameraMode:{value:0}
     },
     vertexShader:`
@@ -145,7 +148,7 @@ export function optics(renderer,scene,camera,mobile,sun){
       ${sunlightGLSL}
       ${roadsideGLSL}
       ${portraitGLSL}
-      uniform sampler2D worldColor,depthMap,scatter;
+      uniform sampler2D worldColor,depthMap,scatter,meter;
       uniform mat4 reprojection;
       uniform float strength,shutter,cameraMode;
       uniform vec2 pixels;
@@ -195,7 +198,7 @@ export function optics(renderer,scene,camera,mobile,sun){
         }
         vec4 light=texture2D(scatter,p);
         float agreement=1.-smoothstep(.3,2.6,abs(light.a-log2(d)));
-        c+=light.rgb*agreement+sunlight(p,z);
+        c=(c+light.rgb*agreement)*texture2D(meter,vec2(.5)).r+sunlight(p,z);
         // Gentle film shoulder, preserving details in snow and chrome.
         c=max(c,vec3(0.));
         vec3 excess=max(c-.67,0.);
@@ -217,15 +220,18 @@ export function optics(renderer,scene,camera,mobile,sun){
     if(reduced)return fallback(a,dt,hood,cost)
     if(cost>31&&dt>.029)slow++
     else slow=Math.max(0,slow-1)
-    if(slow>45){reduced=true;target.dispose();atmosphere.dispose();valid=false;return fallback(a,dt,hood,cost)}
+    if(slow>45){reduced=true;dust.visible=false;target.dispose();atmosphere.dispose();valid=false;return fallback(a,dt,hood,cost)}
     renderer.getDrawingBufferSize(dims)
     if(target.width!==dims.x||target.height!==dims.y){
       target.setSize(dims.x,dims.y)
       valid=false
     }
+    dust.visible=!motion.matches&&a.boarding==null&&a.wreck==null
     renderer.setRenderTarget(target)
     renderer.render(scene,camera)
-    atmosphere.draw()
+    atmosphere.draw(dt,valid&&lastMode===hood&&dt>0&&dt<.09,cost)
+    lens.uniforms.scatter.value=atmosphere.map
+    lens.uniforms.meter.value=atmosphere.exposure
     rays.draw(rays.update())
     renderer.setRenderTarget(null)
     current.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
