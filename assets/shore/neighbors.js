@@ -51,7 +51,7 @@ async function walker(scene,name,x,direction,z,speed,shadow){
  const clip=walks[name],stride=-clip.at(-1)[2]*.001
  const dest=new T.Quaternion(),goal=new T.Quaternion(),axis=new T.Vector3()
  const aim=(i,x,y,z)=>goal.setFromUnitVectors(axis.copy(rest[i+1]).normalize(),new T.Vector3(x,y,z).normalize())
- let distance=0,age=10,turn=0,from=direction
+ let distance=0,age=10,turn=0,from=direction,greeted=false
  function update(dt,eye){
    age+=dt
    const facing=fade(age,.08,.67)*(1-fade(age,2.42,3.08))
@@ -60,7 +60,7 @@ async function walker(scene,name,x,direction,z,speed,shadow){
    if(!turn&&Math.abs(x)>=24&&direction*x>0){from=direction;turn=.001}
    if(turn){
      turn=Math.min(1,turn+dt/1.4)
-     if(turn===1){direction=-from;turn=0}
+     if(turn===1){direction=-from;turn=0;greeted=false}
    }
    const heading=turn?from*cos(turn*PI):direction
    const step=dt*speed*moving*Math.abs(heading)
@@ -90,7 +90,13 @@ async function walker(scene,name,x,direction,z,speed,shadow){
      }
    }
  }
- return {root,update,stopX:()=>x+direction*speed*.19,greet(){age=0}}
+ // The same model starts a new pass only beyond the ends of the porch view.
+ // Both lines share one clip so a single tap authorizes the entire exchange.
+ const voice=new Audio('/assets/shore/hello-'+name+'.mp3')
+ return {root,update,voice,stopX:()=>x+direction*speed*.19,
+   get available(){return !greeted&&!turn&&Math.abs(x)<21},
+   greet(){greeted=true;age=0}
+ }
 }
 
 export function neighbors(scene,cam){
@@ -118,7 +124,7 @@ export function neighbors(scene,cam){
  const reply=document.createElement('output')
  reply.id='hello';reply.hidden=true
  document.body.append(reply)
- let age=4,onPorch=false,focus=null
+ let age=4,onPorch=false,focus=null,playing=null,voices=true
  const look=new T.Camera(),forward=new T.Vector3(),target=new T.Vector3()
  // A brief lean over the rail keeps the returning wave visible from the sofa.
  // Score sightlines against the two palms that frame the beach.
@@ -139,24 +145,38 @@ export function neighbors(scene,cam){
    }
    return choice
  }
- const close=p=>Math.abs(p.root.position.x-cam.position.x)<17
+ const available=p=>p.available&&Math.abs(p.root.position.x-cam.position.x)<17
  function greet(){
    if(!onPorch||age<3.25)return
-   const nearby=people.filter(close)
-   if(!nearby.length){reply.textContent='Nobody within earshot';age=0;return}
+   const nearby=people.filter(available)
+   if(!nearby.length)return
    focus=choose(nearby)
-   nearby.forEach(p=>p.greet())
+   focus.p.greet()
+   if(voices){
+     const clip=focus.p.voice
+     playing=clip
+     clip.currentTime=0
+     clip.play().catch(()=>{if(playing===clip)playing=null})
+   }
    window.gtag?.('event','stillwater_greet')
-   age=0;reply.textContent='You: Hi!'
+   age=0;reply.textContent='You: Hi there!'
  }
  hi.onclick=greet
- return {greet,update(dt,porch,allowLook=true){
+ function stopVoice(){
+   playing?.pause()
+   playing=null
+ }
+ return {greet,
+   get voices(){return voices},
+   set voices(enabled){voices=enabled;if(!enabled)stopVoice()},
+   update(dt,porch,allowLook=true){
    age+=dt
    onPorch=porch
    for(const p of people)p.update(dt,cam.position)
    animals(dt,cam.position)
    if(!porch||!allowLook||age>3.24)focus=null
    if(!porch)age=4
+   if(playing&&(age>=3.25||playing.ended))stopVoice()
    if(focus){
      const k=fade(age,0,.83)*(1-fade(age,2.42,3.24))
      look.position.set(focus.x,5.02,-7.78)
@@ -165,8 +185,9 @@ export function neighbors(scene,cam){
      cam.position.lerp(look.position,k)
      cam.quaternion.slerp(look.quaternion,k)
    }
-   hi.hidden=!porch||age<3.25||!people.some(close)
+   hi.hidden=!porch||age<3.25||!people.some(available)
    reply.hidden=!porch||age>2.7
-   if(age>.7&&reply.textContent==='You: Hi!')reply.textContent='Hey there!'
+   const elapsed=playing?.currentTime??age
+   if(elapsed>=1.1&&!reply.hidden&&reply.textContent==='You: Hi there!')reply.textContent='How are you doing?'
  }}
 }

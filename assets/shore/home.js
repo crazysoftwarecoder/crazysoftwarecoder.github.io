@@ -1,4 +1,4 @@
-import {neighbors} from './neighbors.js?v=2'
+import {neighbors} from './neighbors.js?v=3'
 import {installWorldTaste} from './world-taste-hook.js'
 import {fireBowl} from './embers.js'
 import {daylight} from './daylight.js'
@@ -272,7 +272,11 @@ function panel(title,body){
  $('content').innerHTML=body
  dialog.showModal()
 }
-$('help').onclick=()=>panel('Take your time','<p>Drag to look around. Click or tap a clear spot on the floor to walk there. On a keyboard use WASD or the arrow keys, and hold Shift to walk faster. Scroll to zoom.</p><p>Use the arrows beside your location to jump between rooms, the beach and the neighborhood. Follow the balcony to the outside stairs. Use the joystick on touchscreens.</p><p><b>E</b> &nbsp; Sit in the nearest seat or stand<br><b>G</b> &nbsp; Sip a drink within reach<br><b>H</b> &nbsp; Smoke a nearby cigar<br><b>Y</b> &nbsp; Say hi to beach walkers from the balcony<br><b>R</b> &nbsp; Toggle the living-room jazz radio<br><b>C</b> &nbsp; Switch office chairs<br><b>T</b> &nbsp; Day or dusk<br><b>F</b> &nbsp; Fullscreen</p><p>The speaker switches on waves and footsteps. The radio beside the sofa plays independently.</p><p>When seated or in fullscreen, the controls fade away. Move the pointer or tap to bring them back.</p>')
+$('help').onclick=()=>{
+ panel('Take your time','<p>Drag to look around. Click or tap a clear spot on the floor to walk there. On a keyboard use WASD or the arrow keys, and hold Shift to walk faster. Scroll to zoom.</p><p>Use the arrows beside your location to jump between rooms, the beach and the neighborhood. Follow the balcony to the outside stairs. Use the joystick on touchscreens.</p><p><b>E</b> &nbsp; Sit in the nearest seat or stand<br><b>G</b> &nbsp; Sip a drink within reach<br><b>H</b> &nbsp; Smoke a nearby cigar<br><b>Y</b> &nbsp; Greet each walker once per pass from the balcony<br><b>R</b> &nbsp; Toggle the living-room jazz radio<br><b>C</b> &nbsp; Switch office chairs<br><b>T</b> &nbsp; Day or dusk<br><b>F</b> &nbsp; Fullscreen</p><p><label><input type="checkbox" id="voices"> Spoken greetings</label></p><p>The speaker switches on waves and footsteps. The radio beside the sofa plays independently.</p><p>When seated or in fullscreen, the controls fade away. Move the pointer or tap to bring them back.</p>')
+ $('voices').checked=locals.voices
+ $('voices').onchange=e=>{locals.voices=e.target.checked}
+}
 dialog.onclick=e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close()}}
 const key=(a,b)=>Number(keys.has(a)||keys.has(b))
 const daySky=new T.Color(0xc7ddff),nightSky=new T.Color(0xa9c4e8)
