@@ -2,10 +2,10 @@ import * as T from '../alps/three.module.min.js'
 
 // Resolve the linear scene and depth together. Estimate ambient occlusion from
 // opposite samples, which cancel on a flat surface even at a grazing angle.
-export function finish(renderer,cam){
+export function finish(renderer,cam,touch){
  const target=new T.WebGLRenderTarget(1,1,{
    type:renderer.extensions.has('EXT_color_buffer_float')?T.HalfFloatType:T.UnsignedByteType,
-   depthTexture:new T.DepthTexture(1,1),samples:renderer.capabilities.isWebGL2?2:0
+   depthTexture:new T.DepthTexture(1,1),samples:!touch&&renderer.capabilities.isWebGL2?2:0
  })
  const size=new T.Vector2(),screen=new T.Scene(),ortho=new T.OrthographicCamera(-1,1,1,-1,0,1)
  // Extract HDR highlights before tone mapping. Separating the horizontal

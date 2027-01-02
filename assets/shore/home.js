@@ -1,3 +1,4 @@
+import {prepare} from './prepare.js'
 import {firstPerson} from './hands.js'
 import {outings} from './outings.js?v=3'
 import {neighbors} from './neighbors.js?v=6'
@@ -12,16 +13,17 @@ import {officeX,inOffice} from './office.js'
 import {pendants} from './breeze.js'
 import {soundscape} from './surf.js?v=2'
 import {rituals} from './rituals.js?v=3'
-import {finish,porchProbe} from './finish.js'
+import {finish,porchProbe} from './finish.js?v=2'
 import * as T from '../alps/three.module.min.js'
 import {house} from './house.js?v=6'
 import {bay} from './bay.js?v=2'
 
 const $=id=>document.getElementById(id),PI=Math.PI
 // Three's manager counts textures and model files, including cached responses.
-// Reserve the final step for a frame with the fully assembled scene.
+// The final third covers uploads, shader compilation and drawing all sides.
 const veil=$('veil'),progress=$('progress'),manager=T.DefaultLoadingManager
-let loading=true,assembled=false
+let loading=true
+const assetsReady=new Promise(resolve=>{manager.onLoad=resolve})
 function report(value,phase){
  if(!loading)return
  progress.value=Math.max(progress.value,value)
@@ -30,24 +32,20 @@ function report(value,phase){
 }
 report(10,'Building the waterfront')
 manager.onProgress=(_,loaded,total)=>{
- report(20+Math.floor(75*loaded/total),'Loading scenery')
+ report(20+Math.floor(48*loaded/total),'Loading scenery')
 }
-manager.onLoad=()=>{
- assembled=true
- report(96,'Rendering the view')
-}
-let slowLoad
 function reveal(){
  if(!loading)return
  loading=false
- clearTimeout(slowLoad)
+ firstFrame=epoch=performance.now()
  manager.onProgress=manager.onLoad=undefined
  veil.classList.add('done')
  setTimeout(()=>veil.remove(),460)
  wake()
 }
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(68,1,.035,520)
-const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'})
+const touch=matchMedia('(pointer:coarse)').matches
+const renderer=new T.WebGLRenderer({antialias:false,powerPreference:'high-performance'})
 const canvas=renderer.domElement
 $('view').append(canvas)
 renderer.shadowMap.enabled=true
@@ -59,9 +57,9 @@ scene.add(hemi,sun)
 sun.position.set(-35,35,-60)
 sun.castShadow=true
 Object.assign(sun.shadow.camera,{left:-18,right:18,bottom:-18,top:18,near:.25,far:165})
-sun.shadow.mapSize.set(4096,4096);sun.shadow.normalBias=.008;sun.shadow.bias=-.0002
+sun.shadow.mapSize.setScalar(touch?2048:4096);sun.shadow.normalBias=.008;sun.shadow.bias=-.0002
 const sea=bay(scene)
-const composite=finish(renderer,cam)
+const composite=finish(renderer,cam,touch)
 const {timber,radio,pilot,props,solid,lights,seats,fans,anchors,neighborhood}=house(scene)
 gardenBeds(scene,renderer).catch(e=>console.warn('Garden assets unavailable',e))
 headlands(scene)
@@ -100,7 +98,7 @@ const dialog=$('panel'),keys=new Set()
 const clamp=T.MathUtils.clamp
 function resize(){
  cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()
- renderer.setPixelRatio(Math.max(1,Math.min(devicePixelRatio,2,Math.sqrt(4600000/(innerWidth*innerHeight)))))
+ renderer.setPixelRatio(Math.max(1,Math.min(devicePixelRatio,touch?1.75:2,Math.sqrt((touch?1350000:4600000)/(innerWidth*innerHeight)))))
  renderer.setSize(innerWidth,innerHeight)
 }
 resize();addEventListener('resize',resize)
@@ -131,7 +129,7 @@ if(options.get('light')!=='day'){
  evening=true;dusk=1
  $('light').lastElementChild.textContent='Dusk'
 }
-let meter,frames=0,epoch=0
+let meter,frames=0,epoch=0,firstFrame=0
 if(options.has('stats')&&options.get('hud')!=='0'){
  meter=document.createElement('output')
  meter.style.cssText='position:fixed;top:90px;left:3%;padding:7px;background:#132223cc;font:12px monospace;pointer-events:none'
@@ -341,7 +339,17 @@ const views={
  street:{place:11,fov:63},
  motion:{place:7,angle:1.19,tilt:-.177,fov:66,sunset:true}
 }
+export const ready=assetsReady.then(async()=>{
+ report(68,'Preparing textures')
+ await prepare(renderer,scene,cam,frame,report)
+ report(100,'Ready')
+ requestAnimationFrame(ms=>{
+   reveal()
+   frame(ms)
+ })
+})
 installWorldTaste({
+ ready,
  cameras:views,
  setTimeScale(value){if(Number.isFinite(value))timeScale=clamp(value,0,1)},
  setView(view){
@@ -431,7 +439,7 @@ function frame(ms){
  swap.hidden=!sitting?.office
  document.body.classList.toggle('rest',!!sitting)
  if(!trip.active&&ms-lastAction>3200&&!dialog.open)document.body.classList.add('quiet')
- if(ms>8500)$('hint').style.opacity=0
+ if(!loading&&ms-firstFrame>8500)$('hint').style.opacity=0
  cam.position.copy(feet);cam.position.y+=1.6
  cam.rotation.set(pitch,yaw,0,'YXZ')
  hands.begin()
@@ -444,25 +452,14 @@ function frame(ms){
  sea(t,dusk,renderer,cam,sun.position,sun.target.position,trip.hull)
  reflectPorch(dusk)
  composite(scene)
- if(!epoch){
-   epoch=performance.now()
-   // Optional models can keep streaming once the first playable frame exists.
-   $('enterEarly').onclick=reveal
-   slowLoad=setTimeout(()=>{$('enterEarly').hidden=false},12000)
- }
- if(loading&&assembled){
-   report(100,'Ready')
-   requestAnimationFrame(reveal)
- }
- if(meter){
+ if(!loading&&meter){
    frames++
    if(ms-epoch>1500){
      meter.textContent=Math.round(frames*1000/(ms-epoch))+' fps  ·  '+canvas.width+' × '+canvas.height+'  ·  '+renderer.info.render.calls+' draws  ·  '+Math.round(renderer.info.render.triangles/1000)+'k triangles'
      frames=0;epoch=ms
    }
  }
- requestAnimationFrame(frame)
+ if(!loading)requestAnimationFrame(frame)
 }
 report(20,'Loading scenery')
-requestAnimationFrame(frame)
 renderer.info.autoReset=false

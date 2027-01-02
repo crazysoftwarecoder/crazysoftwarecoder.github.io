@@ -11,7 +11,7 @@ permalink: /play/stillwater/
 <title>Stillwater · Waterfront House</title>
 {% include analytics.html %}
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<link rel="stylesheet" href="/assets/shore/home.css?v=6">
+<link rel="stylesheet" href="/assets/shore/home.css?v=7">
 </head>
 <body>
 <div id="view" aria-label="3D waterfront house"></div>
@@ -48,7 +48,6 @@ permalink: /play/stillwater/
       <span id="phase" role="status">Loading game</span><span id="percent" aria-hidden="true">0%</span>
     </div>
     <progress id="progress" aria-label="Loading Stillwater" max="100" value="0"></progress>
-    <button id="enterEarly" hidden>Enter while scenery loads</button>
     <button id="retry" hidden>Try again</button>
   </div>
 </div>
@@ -76,7 +75,7 @@ permalink: /play/stillwater/
    document.getElementById('progress').hidden=true
    retry.hidden=false
  }
- import('/assets/shore/home.js?v=10').then(()=>{clearTimeout(timeout);retry.hidden=true}).catch(error=>{console.error(error);failed()})
+ import('/assets/shore/home.js?v=11').then(game=>game.ready).then(()=>{clearTimeout(timeout);retry.hidden=true}).catch(error=>{console.error(error);failed()})
 </script>
 </body>
 </html>

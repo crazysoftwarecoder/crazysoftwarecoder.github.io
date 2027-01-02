@@ -23,7 +23,7 @@ canvas,#view,#veil{position:fixed;inset:0;display:block;touch-action:none;width:
 #progress::-webkit-progress-value{background:linear-gradient(90deg,#ed9268,#ffdb9f);border-radius:5px}
 #progress::-moz-progress-bar{background:linear-gradient(90deg,#ed9268,#ffdb9f);border-radius:5px}
 #progress[hidden]{display:none}
-#retry,#enterEarly{margin:18px auto 0;background:var(--paper);color:var(--ink)}
+#retry{margin:18px auto 0;background:var(--paper);color:var(--ink)}
 .arrival:has(#percent[hidden]) .loading-detail{justify-content:center}
 @media(prefers-reduced-motion:no-preference){
  .wheel{transform-origin:97px 68px;animation:spin 26s linear infinite}
