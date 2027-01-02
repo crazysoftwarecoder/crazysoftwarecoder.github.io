@@ -1,11 +1,11 @@
 import {preview as showDrive} from './showcase.js?v=storm1'
 import {advanceIntro} from './photo.js?v=return1'
 import {radio} from './radio.js'
-import {newTraffic,advanceTraffic} from './traffic.js?v=sprint1'
-import {tour} from './tour.js?v=sprint1'
-import {createSound} from './sound.js?v=arrival1'
-import {world} from './world.js?v=sprint1'
-import {step,createCar,lengthM,sprintStart,curvature,snow,grade} from './physics.js?v=sprint1'
+import {newTraffic,advanceTraffic} from './traffic.js?v=m4280'
+import {tour} from './tour.js?v=m4280'
+import {createSound} from './sound.js?v=m4280'
+import {world} from './world.js?v=m4280'
+import {step,createCar,lengthM,sprintStart,curvature,snow,grade} from './physics.js?v=m4280'
 const $=s=>document.querySelector(s)
 function startCar(){return {...createCar(),traffic:newTraffic()}}
 let hood=0,a=startCar(),state='ready',render
@@ -61,8 +61,8 @@ function menu(done=false){
   let result=(a.s/1000).toFixed(2)+' km   ·   '+clock(total)+(hits?'   ·   '+hits+' contact'+(hits===1?'':'s')+' (+'+penalty+' s)':'   ·   Clean drive')
   if(done&&!hits){
     try{
-      const best=Number(localStorage.getItem('alpine.clean.5600'))||Infinity
-      if(total<best)localStorage.setItem('alpine.clean.5600',String(total))
+      const best=Number(localStorage.getItem(`alpine.clean.${lengthM}`))||Infinity
+      if(total<best)localStorage.setItem(`alpine.clean.${lengthM}`,String(total))
       result+=total<best?'   ·   New clean record':'   ·   Best '+clock(best)
     }catch{}
   }

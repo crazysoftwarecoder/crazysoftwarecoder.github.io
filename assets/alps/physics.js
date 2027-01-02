@@ -1,7 +1,8 @@
 // SI units. Station s is distance along the centerline, x is positive right.
 const {abs,atan,cos,sin,tanh,min,max,exp,sign}=Math
 export const clamp=(v,l,h)=>max(l,min(v,h))
-export const lengthM=5600
+export const lengthM=5760
+export const topSpeed=280/3.6
 export const sprintStart=4130
 
 // Each tangent change eases into and out of a curve. Long straights between
@@ -145,7 +146,7 @@ export function step(a,input,dt){
   const drag=.14+.000255*v*v+(.22+.008*v)*(1-a.gas)+off*v*.28
   const acc=fxF*cos(a.wheel)+fxR-drag-9.81*hill-f*sin(a.wheel)
   const ay=f*cos(a.wheel)+fxF*sin(a.wheel)+r+rolling*lateralGravity
-  a.v=clamp(v+dt*(acc+a.side*a.yaw+corner*(f*sin(a.wheel)-a.side*a.yaw)),0,69.4)
+  a.v=clamp(v+dt*(acc+a.side*a.yaw+corner*(f*sin(a.wheel)-a.side*a.yaw)),0,topSpeed)
   a.ax=follow(a.ax,a.v?acc:0,7)
   a.ay=follow(a.ay,v>0?ay:0,9)
   a.side+=dt*(ay-a.yaw*v)
@@ -199,6 +200,12 @@ export function step(a,input,dt){
       a.sliding=false
       a.yaw=rate
     }
+  }
+  // Both displays use total speed, including the lateral component in a drift.
+  const totalSpeed=Math.hypot(a.v,a.side)
+  if(totalSpeed>topSpeed){
+    a.v*=topSpeed/totalSpeed
+    a.side*=topSpeed/totalSpeed
   }
   a.slip=clamp(max(0,abs(rearSlip)-.06)*6+a.lock,0,1)*min(1,v/6)
   const direction=a.angle+(a.sliding?a.yaw*dt:0)

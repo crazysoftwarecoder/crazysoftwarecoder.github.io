@@ -1,4 +1,4 @@
-import {clamp,curvature,snow,sprintStart} from './physics.js?v=sprint1'
+import {clamp,curvature,snow,sprintStart} from './physics.js?v=m4280'
 
 export function newTraffic(){
   const cars=[]

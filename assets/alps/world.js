@@ -14,18 +14,18 @@ import {gallery} from './gallery.js?v=storm1'
 import {entrance,exit,bay} from './route.js'
 import {pass} from './pass.js?v=gallery1'
 import {tireWake} from './wake.js'
-import {interior,rearView} from './interior.js?v=sprint1'
+import {interior,rearView} from './interior.js?v=m4280'
 import {optics} from "./optics.js?v=storm1"
 import {sanctuary,plantBank,chapel} from './sanctuary.js'
 import {lakeside} from "./lakeside.js?v=gallery1"
 import {reflections} from './reflections.js?v=storm1'
-import {alpineLake} from './lake.js?v=sprint1'
+import {alpineLake} from './lake.js?v=m4280'
 import {chalet} from './chalet.js'
 import {geology} from './geology.js?v=alpine2'
 import {forest} from './forest.js?v=gallery1'
 import * as T from './three.module.min.js'
 import {buildM4} from './m4.js?v=storm1'
-import {curvature,snow,bank,heading,elevation,grade,clamp,lengthM} from './physics.js?v=sprint1'
+import {curvature,snow,bank,heading,elevation,grade,clamp,lengthM} from './physics.js?v=m4280'
 const {sin,cos,abs,PI,max,min,floor}=Math
 const points=[new T.Vector3()]
 for(let i=1;i<=lengthM+700;i++){

@@ -1,5 +1,5 @@
 import * as T from './three.module.min.js'
-import {heading,lengthM,grade,clamp} from './physics.js?v=sprint1'
+import {heading,lengthM,grade,clamp} from './physics.js?v=m4280'
 
 const {sin,cos,round,PI}=Math
 const white='#f6faff',silver='#acd0e7',red='#ff342f',blue='#43d6ff'

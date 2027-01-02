@@ -29,7 +29,10 @@ export function createSound(context){
     node.gain.value=level
     return node
   }
+  const outputLevel=.73
   const out=gain(0)
+  // Preserve the previous balance of tire, wind and collision effects.
+  const effects=gain(.51/outputLevel)
   const bus=filter('highpass',31,.7)
   const limiter=ctx.createDynamicsCompressor()
   limiter.threshold.value=-11
@@ -37,6 +40,7 @@ export function createSound(context){
   limiter.ratio.value=4
   limiter.attack.value=.003
   limiter.release.value=.16
+  effects.connect(bus)
   bus.connect(limiter).connect(out).connect(ctx.destination)
   function set(param,value,tau=.044){
     param.setTargetAtTime(value,ctx.currentTime,tau)
@@ -45,7 +49,8 @@ export function createSound(context){
   // 48 four-stroke cycles at 3200 rpm. Each cylinder fires once per two
   // revolutions. Vary cylinder pressure and valve timing, keeping the same
   // phase for exhaust and induction so load changes don't cause beating.
-  const pipes=buffer(1.8), intake=buffer(1.8), air=buffer(2.3), gravel=buffer(1.73)
+  const groups=buffer(1.8), pipes=buffer(1.8), intake=buffer(1.8), air=buffer(2.3), gravel=buffer(1.73)
+  const divided=groups.getChannelData(0)
   const exhaustData=pipes.getChannelData(0), inlet=intake.getChannelData(0)
   const period=sampleRate/160
   const strengths=[1,.81,.98,.89,1.07,.88]
@@ -53,23 +58,30 @@ export function createSound(context){
   const pi2=Math.PI*2
   for(let n=0;n<288;n++){
     const cylinder=n%6
-    const pressure=strengths[cylinder]*(1+noise()*.075)
-    const start=Math.round((n+offsets[cylinder]+noise()*.008)*period)
+    const pressure=strengths[cylinder]*(1+noise()*.21)
+    const start=Math.round((n+offsets[cylinder]+noise()*.024)*period)
     let fizz=0
     for(let j=0;j<period*5;j++){
       const i=(start+j+inlet.length)%inlet.length
       const t=j/period
       const attack=Math.min(1,t*27)
       fizz=fizz*.66+noise()*.34
+      // Alternating triples feed separate turbines. Offset the second
+      // collector return to give the merged six pulses a lower growl.
+      const u=t-(cylinder%2 ? .32 : 0)
+      if(u>0)divided[i]+=pressure*(cylinder%2 ? .44 : 1)*Math.min(1,u*34)*(
+        Math.exp(-.86*u)*Math.sin(Math.PI*u)+
+        Math.exp(-2.6*u)*(.62*Math.sin(3*Math.PI*u)+.34*fizz))
       // Pressure pulse, reflected wave, then turbulent blowdown.
       exhaustData[i]+=pressure*attack*(
-        Math.exp(-3.9*t)*(1.24*Math.sin(5.7*t)+fizz*.49)+
+        Math.exp(-3.9*t)*(1.24*Math.sin(5.7*t)+fizz*.92)+
         Math.exp(-1.45*t)*(.47*Math.sin(pi2*t)-.31*Math.sin(pi2*t*.5)))
       inlet[i]+=pressure*attack*Math.exp(-2.7*t)*(
         .42*Math.sin(pi2*1.9*t)+.24*Math.sin(pi2*3.08*t)+fizz*.86)
     }
   }
   for(let i=0;i<inlet.length;i++){
+    divided[i]=Math.tanh(1.8*(divided[i]-.27))
     exhaustData[i]=Math.tanh(1.46*(exhaustData[i]-.195))
   }
   const airData=air.getChannelData(0),stones=gravel.getChannelData(0)
@@ -81,22 +93,29 @@ export function createSound(context){
       stones[i]=grit*noise()
     }
   }
-  function layer(data,type,hz,q,offset=0){
+  function layer(data,type,hz,q,offset=0,destination=bus){
     const source=ctx.createBufferSource()
     source.buffer=data
     source.loop=true
     const eq=filter(type,hz,q),amp=gain(0)
-    source.connect(eq).connect(amp).connect(bus)
+    source.connect(eq).connect(amp).connect(destination)
     source.start(ctx.currentTime,offset)
     return {source,eq,amp}
   }
   const exhaust=layer(pipes,'lowpass',600,.5)
+  const collector=layer(groups,'lowpass',450,.72)
+  const spool=layer(air,'bandpass',1400,9,.93)
   const induction=layer(intake,'bandpass',900,1.13)
-  const road=layer(air,'bandpass',340,.86,.65)
-  const wind=layer(air,'lowpass',870,.2,.29)
-  const skid=layer(air,'bandpass',1040,4.8,1.31)
-  const scrub=layer(air,'bandpass',1710,2.1,1.56)
-  const shoulder=layer(gravel,'bandpass',830,1.08)
+  // Shape turbulent exhaust noise with the pressure waveform. The air
+  // loop runs independently so the rasp doesn't repeat with each rev.
+  const rasp=filter('bandpass',610,.76),turbulence=gain(0),gritLevel=gain(0)
+  exhaust.source.connect(turbulence.gain)
+  spool.source.connect(rasp).connect(turbulence).connect(gritLevel).connect(bus)
+  const road=layer(air,'bandpass',340,.86,.65,effects)
+  const wind=layer(air,'lowpass',870,.2,.29,effects)
+  const skid=layer(air,'bandpass',1040,4.8,1.31,effects)
+  const scrub=layer(air,'bandpass',1710,2.1,1.56,effects)
+  const shoulder=layer(gravel,'bandpass',830,1.08,0,effects)
   // Short damped return from the second exhaust path.
   const delay=ctx.createDelay(.03)
   delay.delayTime.value=.009
@@ -107,6 +126,7 @@ export function createSound(context){
   const gallery=typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches?null:gain(0)
   if(gallery){
     exhaust.amp.connect(gallery)
+    collector.amp.connect(gallery)
     road.amp.connect(gain(.43)).connect(gallery)
     for(const [time,level,pan] of [[.023,.47,-.65],[.049,.31,.42],[.093,.17,-.18]]){
       const tap=ctx.createDelay(.15),side=ctx.createStereoPanner()
@@ -118,7 +138,7 @@ export function createSound(context){
     }
   }
   let muted=false,paused=false,lastGear,lastGas=0,boost=0,lastLift=-Infinity,lastHit=-Infinity
-  function volume(){set(out.gain,muted||paused?0:.51,.016)}
+  function volume(){set(out.gain,muted||paused?0:outputLevel,.016)}
   function resume(){
     paused=false
     if(!ctx.startRendering&&(ctx.state==='suspended'||ctx.state==='interrupted'))ctx.resume().catch(()=>{})
@@ -127,7 +147,8 @@ export function createSound(context){
   function blow(){
     cancelRelease()
     if(muted||paused)return
-    for(const layer of [exhaust,induction,skid,road,wind,scrub,shoulder])set(layer.amp.gain,0,.058)
+    for(const layer of [exhaust,collector,spool,induction,skid,road,wind,scrub,shoulder])set(layer.amp.gain,0,.058)
+    set(gritLevel.gain,0,.035)
     transient(71,8,1.61,.72,.18)
     transient(173,3.1,.82,.58,.19)
     transient(685,.93,.38,.54,.205)
@@ -147,7 +168,7 @@ export function createSound(context){
     amp.gain.setValueAtTime(0,t)
     amp.gain.linearRampToValueAtTime(level,t+.005)
     amp.gain.exponentialRampToValueAtTime(.0001,t+seconds)
-    sample.connect(filter('bandpass',freq,q)).connect(amp).connect(bus)
+    sample.connect(filter('bandpass',freq,q)).connect(amp).connect(effects)
     sample.start(t,Math.random())
     sample.stop(t+seconds+.01)
   }
@@ -181,7 +202,7 @@ export function createSound(context){
     const crush=ctx.createBufferSource()
     crush.buffer=metal[tier]
     crush.playbackRate.value=1.13-.24*level+.065*noise()
-    crush.connect(filter('lowpass',1200+2300*level,.62)).connect(gain(.14+level*1.22)).connect(bus)
+    crush.connect(filter('lowpass',1200+2300*level,.62)).connect(gain(.14+level*1.22)).connect(effects)
     crush.start(lastHit)
     transient(91,4.4*level,.23+.39*level,.72)
     transient(812,.84*level,.16+.1*level,1.38)
@@ -246,12 +267,12 @@ export function createSound(context){
   }
   function update(a,dt,hood,input,distanceGain=1){
     if(paused)return
-    if(distanceGain<1&&!muted)set(out.gain,.51*distanceGain,.05)
+    if(distanceGain<1&&!muted)set(out.gain,outputLevel*distanceGain,.05)
     const inside=gallery?enclosure(a.s??0):0
     if(gallery)set(gallery.gain,inside*(hood===2?.71:1),.055)
     const shift=!!a.shift
     const load=a.gas*(shift?.23:1)
-    const speed=clamp(a.v/55)
+    const speed=clamp(a.v/76)
     const rev=clamp(a.rpm/7300)
     const rate=a.rpm/3200
     const tau=Math.min(.048,Math.max(.018,dt*.85))
@@ -261,8 +282,15 @@ export function createSound(context){
     if(braking||muted||pedal>.27)cancelRelease()
     if(!muted){
       if(lastGear!==undefined&&lastGear!==a.gear){
-        transient(144,1.32,.19)
-        transient(730,.32,.13)
+        transient(119,3.6,.24,.81)
+        transient(530,.98,.14,.72)
+        if(a.gear>lastGear&&a.gas>.55){
+          const bark=ctx.createBufferSource()
+          bark.buffer=pops[1]
+          bark.playbackRate.value=1.24
+          bark.connect(gain(.69)).connect(bus)
+          bark.start(ctx.currentTime+.052)
+        }
       }
       if(!braking&&lastGas>.12&&pedal<=.12&&boost>.18&&a.v>7&&rev>.29&&ctx.currentTime-lastLift>.55){
         pending=boost
@@ -282,10 +310,17 @@ export function createSound(context){
     lastSpeed=a.v
     set(exhaust.source.playbackRate,rate,tau)
     set(induction.source.playbackRate,rate,tau)
-    set(exhaust.eq.frequency,410+rev*510+load*870)
-    set(exhaust.amp.gain,(.16+.28*load+.045*rev)*(hood?.72:1),shift?.009:.035)
-    set(induction.eq.frequency,610+rev*620)
-    set(induction.amp.gain,(.046+.26*load)*(.65+rev*.65)*(hood?1.4:1))
+    set(collector.source.playbackRate,rate,tau)
+    set(collector.eq.frequency,220+rev*240+load*260)
+    set(collector.amp.gain,(.15+.44*load)*(1-.21*rev)*(hood?.78:1),shift?.012:.034)
+    set(rasp.frequency,370+rev*570)
+    set(gritLevel.gain,(.12+load*.97)*(hood?.68:1),.024)
+    set(spool.eq.frequency,710+boost*1280+rev*480,.095)
+    set(spool.amp.gain,boost*load*.15,.065)
+    set(exhaust.eq.frequency,370+rev*640+load*980)
+    set(exhaust.amp.gain,(.15+.25*load+.03*rev)*(hood?.72:1),shift?.009:.035)
+    set(induction.eq.frequency,500+rev*880)
+    set(induction.amp.gain,(.055+.40*load)*(.65+rev*.65)*(hood?1.4:1))
     set(road.amp.gain,.28*Math.sqrt(speed))
     set(road.eq.frequency,215+speed*310)
     set(wind.amp.gain,.57*speed**1.53*(hood?1.25:1)*(1-.56*inside))
