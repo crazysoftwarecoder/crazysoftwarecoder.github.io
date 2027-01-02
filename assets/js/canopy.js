@@ -48,13 +48,12 @@ function unlock(){
   const files=['shot0','shot1','shot2','land','leap','spark','enemy','blast','cell','gorge','warden'];
   Promise.all(files.map(async name=>{
     let ext=['gorge','warden'].includes(name)?'mp3':'wav';
-    const res=await fetch('/assets/audio/'+name+'.'+ext+(ext==='mp3'?'?v=4':''));
+    const res=await fetch('/assets/audio/'+name+'.'+ext+(ext==='mp3'?'?v=5':''));
     if(!res.ok)throw Error(name);
     bank[name]=await audio.decodeAudioData(await res.arrayBuffer())
   })).then(()=>{
     for(const name of ['gorge','warden']){
-      const bus=audio.createGain();bus.gain.value=0;bus.connect(musicBus);
-      stem.push({name,bus,source:null})
+      stem.push({name,source:null})
     }
     mix()
   }).catch(err=>{el('note').textContent='Audio unavailable. Reload to retry.';console.error(err)})
@@ -64,23 +63,33 @@ function unlock(){
 function levels(){
  introLevels();
  if(!audio)return;
- musicBus.gain.setTargetAtTime(el('music').value/100*.57,audio.currentTime,.04);
+ musicBus.gain.setTargetAtTime(el('music').value/100*.93,audio.currentTime,.04);
  for(const bus of [fxBus,voiceBus])bus.gain.setTargetAtTime(el('effects').value/100*.84,audio.currentTime,.04)
 }
 function mix(){
  if(!audio)return;
  const fading=mode==='run'&&boss.defeat&&t-boss.defeat>=boss.titleAt;
- let on=(mode==='run'&&!fading)||preview, danger=mode==='run'&&cam>=4200;
+ const on=(mode==='run'&&!fading)||preview;
+ const danger=mode==='run'&&cam>=4200;
+ const now=audio.currentTime;
  stem.forEach((track,i)=>{
   const active=on&&i===Number(danger);
   if(active&&!track.source){
-   const src=audio.createBufferSource();
-   src.buffer=bank[track.name];src.loop=true;src.loopEnd=src.buffer.duration;
-   src.connect(track.bus);src.start();track.source=src
-  }
-  track.bus.gain.setTargetAtTime(active?1:0,audio.currentTime,fading?.42:on?.09:.055);
-  if(!active&&track.source){
-   track.source.stop(audio.currentTime+(fading?2:.38));track.source=null
+   // Give each play its own envelope so a quick restart cannot bring
+   // back an old loop that is still fading out.
+   const src=audio.createBufferSource(),bus=audio.createGain();
+   src.buffer=bank[track.name];src.loop=true;
+   bus.gain.setValueAtTime(0,now);
+   bus.gain.linearRampToValueAtTime(1,now+.012);
+   src.connect(bus).connect(musicBus);
+   src.onended=()=>bus.disconnect();
+   src.start(now);track.source={src,bus}
+  }else if(!active&&track.source){
+   const {src,bus}=track.source;
+   const fade=fading?2:on?.32:.1;
+   bus.gain.cancelScheduledValues(now);
+   bus.gain.setTargetAtTime(0,now,fade/5);
+   src.stop(now+fade);track.source=null
   }
  })
 }
@@ -1010,7 +1019,7 @@ function step(){
   if(p.moving)p.crawl=(p.crawl+abs(p.x-lastX))%crawlLength
  }else if(dx&&p.ground===6)advanceStride(abs(p.x-lastX));
  if((held('KeyX')||(autoFire&&!stage.classList.contains('showcase')))&&p.cd<=0){
-  p.cd=9;if(!autoFire)haptic(10);fx('shot'+Math.floor(Math.random()*3),.53,p.dir*.14);
+  p.cd=9;if(!autoFire)haptic(10);fx('shot'+Math.floor(Math.random()*3),.245,p.dir*.14);
   // Down crouches on land and aims below the player in the air.
   const aimY=p.crouch?0:held('ArrowUp')?-1:held('ArrowDown')?1:0;
   const vx=aimY?dx*8:p.dir*11,vy=aimY*(dx?8:11);
@@ -1046,7 +1055,7 @@ function step(){
   b.x+=b.vx;b.y+=b.vy;
   if(b.good){
    for(const f of foes)if(f.hp>0&&(!f.tank||f.rise>=.85)&&(!f.big||cam>=4200&&f.age>=45)&&f.x<cam+960&&abs(f.x-b.x)<(f.big?107:f.tank?36:25)&&abs(f.y-b.y)<(f.big?95:f.tank?27:21)){
-    fx('spark',.27,(f.x-p.x)/550);b.dead=true;f.flash=4;burst(b.x,b.y,gold,4);
+    fx('spark',.17,(f.x-p.x)/550);b.dead=true;f.flash=4;burst(b.x,b.y,gold,4);
     f.hp--;
     if(f.big&&f.hp>0&&f.hp%16===0)breakArmor(f,4-f.hp/16);
     if(f.hp===0){

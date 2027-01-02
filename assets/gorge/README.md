@@ -27,7 +27,7 @@ For the silent scene previews use `?cam=eye` for the morning forest, `?cam=hero`
 
 - The four new WebP backgrounds and cutouts are original generated artwork made for this project with OpenAI image generation. They are `dawnwood`, `falls`, `citadel` and `kapok`. The cover is a game capture.
 - The existing Canopy Rush collection supplies the launch cover, bough, fauna, runner, kneeling and descent poses, fern, rock, drone, tank and Warden. WebP versions of the eight PNG sprites are used for delivery. Original files are retained. This update does not change the rights to any existing assets.
-- The existing Canopy Rush audio library supplies the introduction score and radio, River Gorge and Warden music, Joever voice, three shots, land, leap, spark, enemy, blast and cell sounds. Splash noise is synthesized in the game. No music or sound samples were downloaded for this update.
+- The original instrumental score was generated with OpenAI Sound. *Through the Gorge* and *Wrath of the Warden* are two movements of the same orchestral rock piece, each edited for looping. The existing Canopy Rush audio library supplies the introduction score and radio, Joever voice, three shots, land, leap, spark, enemy, blast and cell sounds. Splash noise is synthesized in the game. No music or sound samples were downloaded for this update.
 - Canvas 2D draws the bridge, water, light, mist, debris, vegetation and instruments. The scene and motion reviews used [World Taste](https://github.com/StarKnightt/world-taste). The following photographs were used for internal visual comparison only.
 
 | File | Title | Author | License | Source | Search |
