@@ -153,7 +153,7 @@ function conifer(variant,far,rich){
   return g
 }
 
-function verge(){
+function verge(rich){
   const rnd=generator(4321)
   const position=[],color=[],indices=[]
   for(let i=0;i<44;i++){
@@ -170,6 +170,19 @@ function verge(){
     const tint=.5+rnd()*.72
     for(const val of [.15,.15,.75,.75,1.18])color.push(.31*val*tint,.40*val*tint,.073*val*tint)
     indices.push(n,n+1,n+2,n+2,n+1,n+3,n+2,n+3,n+4)
+  }
+  // A handful of taller, bent panicles catch afternoon light above each tuft.
+  if(rich)for(let i=0;i<9;i++){
+    const x=rnd()*.67-.335,z=rnd()*.63-.315,h=.28+.19*rnd()
+    const bend=.06+.09*rnd(),k=position.length/3
+    for(const [f,w,t] of [[0,.009,.22],[.49,.006,.65],[.81,.004,.84],[.9,.016,1],[1,.002,1.3]]){
+      for(const sign of [-1,1]){
+        position.push(x+f*f*bend+sign*w,h*f-.04,z+f*f*.046+sign*w*.32)
+        if(f>.81)color.push(.83*t,.64*t,.29*t)
+        else color.push(.37*t,.38*t,.092*t)
+      }
+    }
+    for(let n=k;n<k+8;n+=2)indices.push(n,n+1,n+2,n+2,n+1,n+3)
   }
   return geometry(position,color,null,indices)
 }
@@ -211,13 +224,13 @@ export function forest(rich=false){
   bark.wrapS=bark.wrapT=T.RepeatWrapping
   bark.repeat.set(1,4)
   const wood=new T.MeshStandardMaterial({map:bark,bumpMap:bark,bumpScale:.018,roughness:.93})
-  const tuft=verge()
+  const tuft=verge(rich)
   const grassMaterial=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true})
   const clock={value:0}
   wind(leaves,clock,.032,true,true)
   wind(frost,clock,.032,true,true)
   wind(wood,clock,.032)
-  wind(grassMaterial,clock,.75)
+  wind(grassMaterial,clock,rich?.61:.75,false,false,rich)
   const leafTexture=canopy()
   function asset(kind,amount){
     const material=wind(new T.MeshLambertMaterial({
@@ -401,7 +414,7 @@ function plant(kind){
 // Propagating wind fields are sampled in world space. Flex.x is the
 // distance along a shoot, flex.y its phase. The shadow pass uses the
 // same positions so the shade on the road travels with the branches.
-function wind(material,clock,strength,tree=false,needles=false){
+function wind(material,clock,strength,tree=false,needles=false,meadow=false){
   const vertex=`
     #include <begin_vertex>
     #ifdef USE_INSTANCING
@@ -416,6 +429,15 @@ function wind(material,clock,strength,tree=false,needles=false){
       #endif
       float sway=tip*tip*wave;
       float bounce=0.;
+      ${meadow?`
+        float swath=sin(dot(origin.xz,vec2(.36,.13))+sin(origin.z*.43));
+        float gust=smoothstep(-.4,.9,sin(phase*.83+.4*swath));
+        float flexion=tip*tip*gust;
+        sway+=flexion*(.41+.17*sin(windTime*5.+position.x*6.));
+        bounce-=.11*flexion;
+        vColor.rgb*=mix(vec3(.64,.87,.72),vec3(1.49,1.19,.96),.52+.48*swath);
+        vColor.rgb+=vec3(.33,.23,.07)*flexion;
+      `:''}
       ${tree?`
         float branch=phase+flex.y;
         float moving=flex.x*(.33+.67*pulse)*${needles?'min(1.,.18+6.7*length(position.xz))':'1.'};
@@ -437,6 +459,9 @@ function wind(material,clock,strength,tree=false,needles=false){
   material.customProgramCacheKey=()=>'alpine-wind-'+strength+'-'+tree
   material.onBeforeCompile=shader=>{
     apply(shader)
+    if(meadow)shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      outgoingLight+=diffuseColor.rgb*vec3(.27,.23,.15);
+      #include <opaque_fragment>`)
     if(tree)shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
       // Soft transmission keeps the backs of sunlit leaves from going black.
       outgoingLight+=diffuseColor.rgb*(.18+.26*max(0.,-normal.y));

@@ -5,16 +5,19 @@ import {occupants} from './passenger.js'
 import {motorists} from './motorists.js'
 import {flight} from "./flight.js"
 import {horizonGLSL} from './horizon.js'
-import {pass} from './pass.js'
+import {gallery} from './gallery.js'
+import {entrance,exit,bay} from './route.js'
+import {pass} from './pass.js?v=gallery1'
 import {tireWake} from './wake.js'
 import {interior,rearView} from './interior.js'
-import {optics} from "./optics.js?v=shafts1"
-import {lakeside} from "./lakeside.js"
+import {optics} from "./optics.js?v=gallery1"
+import {sanctuary,plantBank,chapel} from './sanctuary.js'
+import {lakeside} from "./lakeside.js?v=gallery1"
 import {reflections} from './reflections.js?v=alpine2'
-import {alpineLake} from './lake.js'
+import {alpineLake} from './lake.js?v=gallery1'
 import {chalet} from './chalet.js'
 import {geology} from './geology.js?v=alpine2'
-import {forest} from './forest.js?v=alpine2'
+import {forest} from './forest.js?v=gallery1'
 import * as T from './three.module.min.js'
 import {buildM4} from './m4.js?v=panorama1'
 import {curvature,snow,bank,heading,elevation,grade,clamp,lengthM} from './physics.js'
@@ -58,10 +61,10 @@ export async function world(canvas){
     return tex
   }),occupants(loader)])
   for(const texture of [lake,arrival,peaks])texture.wrapS=texture.wrapT=T.ClampToEdgeWrapping
-  const noon=new T.Color(0xffedce),late=new T.Color(0xffc58e)
+  const noon=new T.Color(mobile?0xffedce:0xffd9a3),late=new T.Color(0xffc58e)
   const skyline=new T.ShaderMaterial({
     defines:{STEPS:mobile?5:9},
-    uniforms:{vapour:{value:cloudVolume()},seconds:{value:0},dusk:{value:0},lake:{value:lake},peaks:{value:peaks},framing:{value:new T.Vector4()}},
+    uniforms:{direction:{value:new T.Vector3()},vapour:{value:cloudVolume()},seconds:{value:0},dusk:{value:0},lake:{value:lake},peaks:{value:peaks},framing:{value:new T.Vector4()}},
     vertexShader:`
       varying vec3 sight;
       void main(){
@@ -71,6 +74,7 @@ export async function world(canvas){
     fragmentShader:`
       varying vec3 sight;
       uniform sampler2D lake,peaks;
+      uniform vec3 direction;
       ${horizonGLSL}
       ${mistGLSL}
       void main(){
@@ -83,6 +87,15 @@ export async function world(canvas){
         zenith=mix(zenith,vec3(.08,.24,.49),framing.w);
         gl_FragColor=vec4(mix(mix(summer,winter,framing.w),zenith,smoothstep(.911,1.,level)),1.);
         gl_FragColor.rgb=mountainClouds(gl_FragColor.rgb,uv,framing.w);
+        ${mobile?'':`
+        // Distant foothills scatter skylight. Retain the warmer upper snowfields.
+        float height=normalize(sight).y;
+        float valley=1.-smoothstep(.012,.275,height);
+        float toward=pow(max(dot(normalize(sight),direction),0.),6.);
+        vec3 haze=mix(vec3(.386,.556,.724),vec3(.87,.59,.34),toward*(.46+.38*dusk));
+        vec3 ridge=gl_FragColor.rgb;
+        gl_FragColor.rgb=mix(ridge,haze,(.029+.148*valley+.08*toward)*(1.-smoothstep(.26,.45,height)));
+        `}
         #include <colorspace_fragment>
       }`,depthTest:false,depthWrite:false
   })
@@ -96,7 +109,8 @@ export async function world(canvas){
   scene.environment=env
   scene.fog=new T.FogExp2(0x93afc3,.00425)
   const sun=new T.DirectionalLight(0xffedce,2.55)
-  scene.add(new T.HemisphereLight(0xfffaff,0x70767a,1.12),sun,sun.target)
+  const fill=mobile?new T.HemisphereLight(0xfffaff,0x70767a,1.12):new T.HemisphereLight(0xb9d5f3,0x8c7957,1.38)
+  scene.add(fill,sun,sun.target)
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFSoftShadowMap
   sun.castShadow=true
@@ -117,7 +131,35 @@ export async function world(canvas){
   function solid(color,props={}){
     return new T.MeshStandardMaterial({color,side:T.DoubleSide,...props})
   }
-  const masonry=solid(0xb4b4af,{map:wall,normalMap:wn})
+  const masonry=solid(mobile?0xb4b4af:0xe2dfd6,{map:wall,normalMap:wn})
+  if(!mobile){
+    // Carry the same mineral wash across sector boundaries. Use the physical
+    // station and height so weep holes and wet streaks stay aligned on bends.
+    masonry.onBeforeCompile=shader=>{
+      shader.uniforms.aggregate={value:stone}
+      shader.fragmentShader='uniform sampler2D aggregate;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+        #include <map_fragment>
+        float station=vMapUv.x*3.;
+        float height=vMapUv.y*3.+1.14;
+        vec3 grit=texture2D(aggregate,vec2(station*.116,height*.25)).rgb;
+        float patina=texture2D(aggregate,vec2(station*.041,height*.064)).g;
+        float wet=smoothstep(.115,.37,patina+grit.g*.37+.12*sin(.47*station));
+        float joint=abs(mod(station+8.,16.)-8.);
+        float jointLight=smoothstep(.016,.044,joint);
+        float channel=mod(station,4.)-2.;
+        float ooze=exp(-abs(channel+.09*grit.r)*9.)*(1.-smoothstep(.46,.6,height));
+        float hole=length(vec2(channel,height-.55));
+        vec3 granite=diffuseColor.rgb*vec3(1.5,1.76,1.98)+.34*grit;
+        granite*=.75+2.*diffuseColor.r;
+        float moss=smoothstep(2.75,3.64,height+grit.r*1.54-.45*wet);
+        granite=mix(granite,vec3(.12,.151,.045)*(.34+3.*grit.g),moss);
+        granite*=mix(.42,1.,jointLight)*(.67+.33*smoothstep(.0,.6,height));
+        granite*=1.-.4*wet-.29*ooze;
+        granite+=vec3(.14)*(1.-smoothstep(.078,.095,hole));
+        diffuseColor.rgb=granite*mix(.045,1.,smoothstep(.054,.062,hole));
+      `)
+    }
+  }
   const ice=solid(0xcbd8e8,{map:powder,normalMap:pn,normalScale:new T.Vector2(.4,.4)})
   const packed=solid(0x919fae,{map:powder,normalMap:rn,roughness:.6})
   const tar=solid(0xafb1b5,{map:road,normalMap:rn,normalScale:new T.Vector2(.29,.29),roughness:.84})
@@ -135,10 +177,28 @@ export async function world(canvas){
         float station=uvRoad.y*8.+(fine.r-.18)*10.;
         float damp=smoothstep(1610.,1840.,station)-smoothstep(2480.,2710.,station);
         diffuseColor.rgb=(diffuseColor.rgb*.68+fine*.32*diffuse)*tint;
+        ${mobile?'':`
+        float route=uvRoad.y*8.;
+        float shelter=smoothstep(${entrance-3}.,${entrance+7}.,route)*(1.-smoothstep(${exit-7}.,${exit+3}.,route));
+        damp*=1.-.91*shelter;
+        vec3 weather=texture2D(map,vec2(uvRoad.x*.73,uvRoad.y*.157)).rgb;
+        float grit=smoothstep(.413,.519,abs(uvRoad.x)+.032*(fine.g-.16));
+        diffuseColor.rgb*=vec3(1.12,1.085,1.01)*(.92+.76*weather.g);
+        diffuseColor.rgb+=grit*vec3(.082,.066,.04)*(.64+2.4*fine.r);
+        `}
         diffuseColor.rgb*=mix(vec3(1.),vec3(.416,.444,.51),damp);
       `).replace('#include <roughnessmap_fragment>',`
         #include <roughnessmap_fragment>
         roughnessFactor=mix(roughnessFactor,.44+.09*tracks,damp);
+      `).replace('#include <opaque_fragment>',`
+        ${mobile?'':`
+        float lampDist=mod(route,${bay}.)-${bay*.5}.;
+        vec2 spill=vec2(uvRoad.x*8.+2.88,lampDist);
+        outgoingLight*=1.-shelter*(.49-.32*smoothstep(-3.,4.,spill.x-2.88));
+        outgoingLight+=shelter*vec3(.065,.092,.128)*smoothstep(-2.,4.,uvRoad.x*8.)*(1.-smoothstep(1.65,3.96,abs(lampDist+.34*uvRoad.x)));
+        outgoingLight+=shelter*vec3(.087,.045,.014)*exp(-.163*dot(spill,spill));
+        `}
+        #include <opaque_fragment>
       `)
   }
   const updateWet=wetPass(renderer,scene,chassis,camera,tar,mobile,backdrop,point)
@@ -154,6 +214,16 @@ export async function world(canvas){
     shader.fragmentShader='varying float altitude; uniform sampler2D cover;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec3 snowColor=texture2D(cover,vMapUv*1.33).rgb;
+      ${mobile?'':`
+      // Broad hay patches and grit around the shoulder use independent scales.
+      vec2 groundUV=vMapUv;
+      vec3 field=texture2D(map,mat2(.8,.6,-.6,.8)*groundUV*.24).rgb;
+      float sunward=smoothstep(.05,.27,field.g+.048*sin(groundUV.y*1.4));
+      vec3 straw=mix(vec3(.78,1.,.86),vec3(1.69,1.48,.72),sunward);
+      diffuseColor.rgb=mix(diffuseColor.rgb,field*diffuse,.22)*straw;
+      float verge=1.-smoothstep(4.43,5.14,abs(groundUV.x)*7.-field.g);
+      diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.g*vec3(1.1,1.,.78),verge*.87);
+      `}
       float drift=sin(vMapUv.y*1.88+sin(vMapUv.x*2.1))+.49*sin(vMapUv.x*4.15+vMapUv.y*5.);
       float line=altitude+2.8*drift+5.*(snowColor.g-.65)-14.*diffuseColor.g;
       float factor=smoothstep(109.,121.,line);
@@ -343,6 +413,11 @@ export async function world(canvas){
         }
       }
       for(let s=start;s<end;s+=20){
+        if(!mobile&&snow(s)>.62&&(s<entrance-3||s>exit+3)){
+          const at=side*4.94
+          item(cube,signPost,point(s,at,1.36),.048,2.94,.048)
+          for(let j=0;j<3;j++)item(cube,chevron,point(s,at,1.74+j*.41),.061,.26,.061)
+        }
         const x=4.45*side
         item(cube,paint,point(s,x,.48),.12,1,.1,-heading(s))
         item(cube,black,point(s,x,.77),.125,.264,.106,-heading(s))
@@ -359,7 +434,19 @@ export async function world(canvas){
       const s=start+random()*80
       const x=(j%2?-1:1)*(4.49+random()**2*1.83)
       const r=.52+random()*.88
-      item(tuft,grassMaterial,point(s,x,ground(s,x)-.054),r,r*.93*max(.03,1-1.46*snow(s)),r,random()*PI)
+      const strip=mobile?1:.48+.71*clamp((abs(x)-4.54)*1.45,0,1)
+      item(tuft,grassMaterial,point(s,x,ground(s,x)-.054),r,r*.93*strip*max(.03,1-1.46*snow(s)),r,random()*PI)
+    }
+    if(!winter&&!mobile){
+      // Follow the grade, leaving gravel at the paint and an open strip at water level.
+      const before=seed
+      for(let i=0;i<230;i++){
+        const s=start+random()*80,x=(i%2?1:-1)*(5.06+random()*3.2)
+        if(yard(s,x)||x<0&&retainingWall)continue
+        const r=(.73+.51*random())*(1+.26*sin(.33*s+x))
+        item(tuft,grassMaterial,point(s,x,ground(s,x)-.064),r,r*(1-snow(s)),r,random()*PI*2)
+      }
+      seed=before
     }
     if(!winter){
       for(let i=0;i<68;i++){
@@ -377,7 +464,8 @@ export async function world(canvas){
       const height=min(7+random()*14,(abs(x)-4.7)*5.35)
       if(yard(s,x)||abs(x)<14&&sin(s/46)>.58)continue
       if(winter&&(side===1||j%4!==1))continue
-      const p=point(s,x,ground(s,x)-.4)
+      const offset=!mobile&&s>entrance-5&&s<exit+5&&x<0&&x>-12?x-7:x
+      const p=point(s,offset,ground(s,offset)-.4)
       if(!winter&&j%4===0&&abs(x)>8.7){
         const size=6+random()*5
         item(broadleaf.geometry,broadleaf.material,p,size,size,size,random()*6)
@@ -539,11 +627,16 @@ export async function world(canvas){
   let cabin
   const traffic=motorists(scene,point,skyline.uniforms)
   const fly=flight(scene,point)
+  const updateGallery=mobile?null:gallery(scene,point,wall,powder)
   const updatePass=pass(scene,point,mobile)
   let waterTime=0
-  const updateBoats=lakeside(scene,point,heading)
+  const island=mobile?null:sanctuary(scene,point,heading,stone,grass)
+  if(island)plantBank(island,{treeShapes,leaves,wood,trunk,broadleaf,shrub,tuft,grassMaterial,rock,formations})
+  if(island)chapel(island,stone)
+  const wakes=mobile?[]:Array.from({length:3},()=>new T.Vector4())
+  const updateBoats=lakeside(scene,point,heading,island)
   const finishFrame=optics(renderer,scene,camera,mobile,sun,skyline.uniforms)
-  const updateLake=alpineLake(renderer,scene,skyline.uniforms,mobile)
+  const updateLake=alpineLake(renderer,scene,skyline.uniforms,mobile,point,island,wakes)
   // Rubber laid down during a slide follows the banked road, never the camera.
   const marks=new T.InstancedMesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({
     color:0x141317,transparent:true,opacity:.43,depthWrite:false,side:T.DoubleSide
@@ -577,7 +670,12 @@ export async function world(canvas){
   let width,height,camYaw=0,camGrade=0,ratio=1,frameCost=16,frames=0
   function resize(){
     const cap=mobile?940000:2250000
-    renderer.setDrawingBufferSize(width,height,min(devicePixelRatio,Math.sqrt(cap/(width*height)),2)*ratio)
+    const budget=Math.sqrt(cap/(width*height))
+    const scale=min(devicePixelRatio,budget,2)*ratio
+    // Keep thin branches legible at normal desktop sizes without defeating
+    // the pixel budget on large or high-density monitors.
+    const floorScale=min(.85,budget*.78,devicePixelRatio)
+    renderer.setDrawingBufferSize(width,height,mobile?scale:max(floorScale,scale))
   }
   function render(a,dt,hood=false,finish=null){
     if(width!==innerWidth||height!==innerHeight){
@@ -742,11 +840,16 @@ export async function world(canvas){
     const evening=T.MathUtils.smoothstep(s,2650,3730)
     sun.color.copy(noon).lerp(late,evening)
     sunlight.set(-48,21-6*evening,-49-8*evening)
-    if(!mobile)sunlight.setLength(148)
+    if(!mobile){
+      sunlight.y=Math.hypot(sunlight.x,sunlight.z)*Math.tan((18-6*evening)*PI/180)
+      sunlight.setLength(148)
+      skyline.uniforms.direction.value.copy(sunlight).normalize()
+    }
     across.crossVectors(sun.up,sunlight).normalize()
     vertical.crossVectors(sunlight,across).normalize()
-    sun.intensity=2.5-.66*snow(s)+.29*evening
-    scene.fog.density=.00155+high*.00010
+    sun.intensity=(mobile?2.5:3)-.66*snow(s)+.29*evening
+    scene.fog.density=mobile?.00155+high*.00010:.00235-high*.00035
+    if(!mobile)scene.fog.color.setHex(0x819bad)
     sun.target.position.copy(point(s+(mobile?18:29)))
     for(const axis of [across,vertical]){
       const projected=sun.target.position.dot(axis)
@@ -755,11 +858,13 @@ export async function world(canvas){
     sun.position.copy(sun.target.position).add(sunlight)
     traffic(a,hood)
     fly(a)
+    updateGallery?.(s)
     updatePass(a,camera)
     waterTime+=dt
     skyline.uniforms.seconds.value=waterTime
     skyline.uniforms.dusk.value=evening
-    updateBoats(s,waterTime,camera)
+    if(island)island.visible=s<500
+    updateBoats(s,waterTime,camera,wakes)
     updateLake(camera,p,waterTime,frameCost)
     if(inside)mirror.update(a,h,tilt,roll)
     capture(a,h,hood,frameCost)

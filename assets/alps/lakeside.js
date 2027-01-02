@@ -1,3 +1,4 @@
+import {boathouse,pennant} from './boathouse.js'
 import {surfaceAt} from './waves.js'
 import * as T from './three.module.min.js'
 
@@ -8,7 +9,7 @@ const unit=new T.BoxGeometry()
 const post=new T.CylinderGeometry(1,1,1,9)
 
 // Bake fittings, planks and rigging into a single draw per moving object.
-function model(){
+export function model(){
   const position=[],colors=[],indices=[]
   const matrix=new T.Matrix4(),rotation=new T.Quaternion(),tmp=new T.Vector3()
   function part(shape,p,scale,q,color){
@@ -296,11 +297,12 @@ function flagship(){
   return geometry
 }
 
-export function lakeside(scene,point,heading){
+export function lakeside(scene,point,heading,island){
   const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
   const dock=pier(),rowboat=boat(false),grass=reeds()
   const yachts=[0x235681,0xb72b1e,0xb77e2c].map(c=>boat(true,c))
   const groups=[]
+  let breeze
   function place(s,x,range){
     const root=new T.Group()
     root.userData.lakeside=true
@@ -312,7 +314,24 @@ export function lakeside(scene,point,heading){
     return root
   }
   for(const s of [32,245,493,3690,3950,4192]){
-    const root=place(s,11.5,212)
+    const root=place(s,11.5,island&&s===3690?410:212)
+    if(island&&s===3690){
+      for(const [variant,x,z] of [[0,4.23,-5.23],[1,5.76,-13.51]]){
+        const cabin=new T.Mesh(boathouse(model,variant),material)
+        cabin.position.set(x,0,z)
+        cabin.castShadow=cabin.receiveShadow=true
+        root.add(cabin)
+      }
+      breeze=pennant(T,root,model)
+      // Gangway runs behind the sheds to the existing pier.
+      const {box,rod,bake}=model()
+      for(let i=0;i<79;i++)box(1.5,.47,-1-i*.198,1.54,.113,.19,i%3?0x996943:0x805338)
+      for(let j=0;j<8;j++)for(const x of [.82,2.21])rod([x,-1,-1-2.21*j],[x,.68,-1-2.21*j],.086,0x633822)
+      box(2.95,.48,-13.55,1.62,.122,1.52,0x9a7551)
+      const link=new T.Mesh(bake(),material)
+      link.receiveShadow=true
+      root.add(link)
+    }
     const platform=new T.Mesh(dock,material)
     platform.castShadow=platform.receiveShadow=true
     root.add(platform)
@@ -341,31 +360,47 @@ export function lakeside(scene,point,heading){
   yacht.rotation.y=PI-.08
   mooring.add(yacht)
   groups[groups.length-1].hull=yacht
-  const fleet=[[115,62],[189,97],[325,62],[527,117],[623,80],
+  const fleet=[[115,62],[189,97],[325,island?94:62],[527,117],[623,80],
     [3720,68],[3850,97],[3980,38],[4230,51],[4330,78]]
   for(const [i,[s,x]] of fleet.entries()){
     const root=place(s,x,365)
     const hull=new T.Mesh(yachts[i%3],material)
     hull.rotation.y=i%2?.45:-.42
+    // Offshore boats follow long, closed reaches. Keep the moored boats
+    // by the island and the landing clear of the piers and the shoreline.
+    if(island&&x>=60&&i!==2)groups[groups.length-1].course=i*.95+1.3
     hull.scale.setScalar(.75+.3*abs(sin(i+2)))
     root.add(hull)
     groups[groups.length-1].hull=hull
   }
   const center=new T.Vector3(),wave=new T.Vector3()
-  return function update(s,time,camera){
-    for(const {root,s:station,range,hull} of groups){
+  return function update(s,time,camera,wakes=[]){
+    if(breeze)breeze.value=time
+    let used=0
+    for(const {root,s:station,range,hull,course} of groups){
       root.visible=station-s<range&&station-s>-70
       if(!root.visible)continue
+      if(course!=null){
+        const t=time*.088+course
+        hull.position.x=17*sin(t)
+        hull.position.z=27*cos(t)
+        hull.rotation.y=Math.atan2(27*sin(t),17*cos(t))
+      }
       center.copy(hull.position).applyQuaternion(root.quaternion).add(root.position)
       surfaceAt(center.x,center.z,time,wave)
       center.y=level
       wave.multiplyScalar(1-T.MathUtils.smoothstep(center.distanceTo(camera.position),38,122))
       if(hull===yacht)wave.multiplyScalar(.16)
       const angle=root.rotation.y+hull.rotation.y
+      if(course!=null&&used<wakes.length&&center.distanceToSquared(camera.position)<190*190){
+        wakes[used++].set(center.x,center.z,cos(angle),-sin(angle))
+      }
       hull.position.y=wave.y
       hull.rotation.order='YXZ'
       hull.rotation.x=-.63*(wave.x*sin(angle)+wave.z*cos(angle))
+      if(course!=null)hull.rotation.x+=.073*sin(angle+.42)+.012*sin(time*1.4+course)
       hull.rotation.z=.7*(wave.x*cos(angle)-wave.z*sin(angle))
     }
+    while(used<wakes.length)wakes[used++].set(0,0,0,0)
   }
 }

@@ -2,15 +2,37 @@ import {lakeGrid,waterUniforms} from './waves.js'
 import {horizonGLSL} from './horizon.js'
 import * as T from './three.module.min.js'
 
+// Index the bank by world Z, independent of camera movement. The centreline
+// never doubles back. Interpolate manually to avoid float filtering extensions.
+function shoreline(point){
+  const n=2048
+  const data=new Float32Array(n)
+  let a=point(-70,12.7),b=point(-69,12.7),s=-69
+  for(let i=0;i<n;i++){
+    const z=50-2*i
+    while(b.z>z&&s<4650){a=b;b=point(++s,12.7)}
+    data[i]=T.MathUtils.lerp(a.x,b.x,T.MathUtils.clamp((a.z-z)/(a.z-b.z),0,1))
+  }
+  const tex=new T.DataTexture(data,n,1,T.RedFormat,T.FloatType)
+  tex.needsUpdate=true
+  return tex
+}
+
 // The water plane stays at a fixed geographic height on both shores.
 // Render just the shoreline objects from below to catch their moving reflections.
-export function alpineLake(renderer,scene,panorama,mobile){
+export function alpineLake(renderer,scene,panorama,mobile,point,island,wakes){
+  mobile ||= !island // Older cached callers lack the island transform.
   const target=new T.WebGLRenderTarget(512,288,{depthBuffer:true})
   const mirror=new T.PerspectiveCamera()
   const horizon=-3.6
+  island?.updateMatrixWorld()
   const material=new T.ShaderMaterial({
     uniforms:{
       ...waterUniforms(),
+      ...(mobile?{}:{
+        wakes:{value:wakes},direction:panorama.direction,coast:{value:shoreline(point)},
+        islandLocal:{value:island.matrixWorld.clone().invert()}
+      }),
       sky:panorama.lake,framing:panorama.framing,t:{value:0},mirrorMap:{value:target.texture},
       mirrorVP:{value:new T.Matrix4()},reflectionWeight:{value:0}
     },
@@ -42,6 +64,10 @@ export function alpineLake(renderer,scene,panorama,mobile){
       ${horizonGLSL}
 
       uniform sampler2D chop;
+      uniform vec3 direction;
+      uniform mat4 islandLocal;
+      uniform sampler2D coast;
+      uniform vec4 wakes[3];
       varying vec3 wave;
       vec3 ripples(vec2 coord){
         return texture2D(chop,coord).xyz-vec3(.502);
@@ -60,6 +86,33 @@ export function alpineLake(renderer,scene,panorama,mobile){
         float strength=clamp(.92+1.18*wind.z,.54,1.4);
         vec2 noise=-wave.xz*.61-chopSlope*strength;
         noise-=wind.xy*.05*smoothstep(36.,112.,dist);
+        ${mobile?'':`
+        float froth=0.;
+        // Each short wake is defined in boat space so its ripples travel
+        // with the stern and the sun catches the disturbed wave normals.
+        for(int i=0;i<3;i++){
+          vec4 boat=wakes[i];
+          vec2 delta=p-boat.xy;
+          float aft=-dot(delta,boat.zw);
+          if(aft>.4&&aft<18.){
+            vec2 axis=vec2(-boat.w,boat.z);
+            float across=dot(delta,axis);
+            float edge=abs(across)-(.58+.28*aft)+.22*b.y;
+            float f=(1.-smoothstep(1.,18.,aft))*smoothstep(.4,2.4,aft);
+            float wavefront=sin(10.*edge-2.4*t);
+            float wake=f*(1.-smoothstep(.05,1.16,abs(edge)));
+            noise+=axis*wavefront*wake*.079;
+            froth+=wake*(.13+.11*wavefront+.13*a.z);
+          }
+        }
+        float index=clamp((50.-p.y)*.5,0.,2046.);
+        float col=(floor(index)+.5)/2048.;
+        float bank=mix(texture2D(coast,vec2(col,.5)).r,texture2D(coast,vec2(col+1./2048.,.5)).r,fract(index));
+        vec2 local=(islandLocal*vec4(pos,1.)).xz;
+        float beach=min(p.x-bank,17.*(length(local/vec2(15.,23.))-1.));
+        float depth=smoothstep(0.,24.,beach+3.*wind.x);
+        noise*=mix(.33,.73,depth)*mix(1.,.48,smoothstep(48.,228.,dist));
+        `}
         vec3 normal=normalize(vec3(noise.x,1.,noise.y));
         vec3 reflected=reflect(v,normal);
         float fresnel=.045+.955*pow(1.-clamp(dot(normal,-v),0.,1.),4.);
@@ -68,13 +121,19 @@ export function alpineLake(renderer,scene,panorama,mobile){
         float crest=wave.y+a.z*.053+b.z*.031;
         vec3 body=mix(vec3(.012,.106,.131),vec3(.026,.26,.247),
           clamp(.33+.84*crest+wind.z*.39-v.y*.51,0.,1.));
-        vec3 c=mix(body,mountains,.16+.64*fresnel);
+        ${mobile?'vec3 c=mix(body,mountains,.16+.64*fresnel);':`
+        vec3 shelf=vec3(.067,.355,.304)*(.92+crest*.59+wind.z*.22);
+        vec3 deep=vec3(.009,.113,.167)*(.97+.4*wind.z);
+        body=mix(shelf,deep,depth);
+        float reflectivity=.09+fresnel*mix(.39,.66,depth);
+        vec3 c=mix(body,mountains,reflectivity)+froth*vec3(.7,.89,.91);
+        `}
         vec2 q=.5+.5*projected.xy/projected.w+noise*vec2(.087,.28);
         if(all(greaterThan(q,vec2(.0)))&&all(lessThan(q,vec2(1.)))&&projected.w>0.){
           vec4 image=texture2D(mirrorMap,q);
           c=mix(c,image.rgb,image.a*reflectionWeight*min(1.,.49+fresnel));
         }
-        vec3 sun=normalize(vec3(.58,.139,-.86));
+        vec3 sun=${mobile?'normalize(vec3(.58,.139,-.86))':'direction'};
         float glint=pow(max(0.,dot(reflected,sun)),2100.);
         c+=vec3(1.95,1.74,1.34)*glint;
         gl_FragColor=vec4(mix(c,vec3(.31,.51,.6),smoothstep(130.,460.,dist)*.56),1.);
@@ -96,7 +155,7 @@ export function alpineLake(renderer,scene,panorama,mobile){
     prev=time
     if(lastAspect!==camera.aspect){
       lastAspect=camera.aspect
-      const w=mobile?352:536
+      const w=mobile?352:832
       target.setSize(w,Math.min(640,Math.round(w/lastAspect)))
     }
     if(cost>46){material.uniforms.reflectionWeight.value=0;return}

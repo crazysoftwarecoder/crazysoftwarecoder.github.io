@@ -1,3 +1,4 @@
+import {entrance,exit} from './route.js'
 import * as T from './three.module.min.js'
 import {heading,snow} from './physics.js'
 
@@ -102,6 +103,11 @@ export function pass(scene,point,mobile){
   scene.add(flakes)
   const pos=new T.Vector3(),span=new T.Vector3(42,15,42)
   const seeds=Array.from({length:count},()=>new T.Vector3(Math.random()*42,Math.random()*15,Math.random()*42))
+  // Both portal planes face towards increasing station. Wind can carry
+  // snow past the arches, but no particles fall through the roof.
+  const portal=s=>new T.Plane().setFromNormalAndCoplanarPoint(
+    new T.Vector3(Math.sin(heading(s)),0,-Math.cos(heading(s))),point(s))
+  const start=mobile?null:portal(entrance),end=mobile?null:portal(exit)
   return (a,camera)=>{
     lift.visible=a.s>1710&&a.s<2190
     if(lift.visible){
@@ -118,6 +124,11 @@ export function pass(scene,point,mobile){
     if(!flakes.visible)return
     const t=a.time,origin=camera.position
     flakes.material.opacity=.64*snow(a.s)*Math.min(1,(a.s-1780)/90,(2640-a.s)/105)
+    const checkRoof=!mobile&&a.s>entrance-38&&a.s<exit+44
+    const right=checkRoof?Math.cos(heading(a.s)):0
+    const forward=checkRoof?Math.sin(heading(a.s)):0
+    const road=checkRoof?point(a.s):null
+    let drawn=0
     for(let i=0;i<count;i++){
       const seed=seeds[i]
       pos.set(seed.x+t*1.94+.63*Math.sin(seed.y+t),seed.y-t*(.84+.04*seed.x),seed.z+.32*t)
@@ -125,9 +136,15 @@ export function pass(scene,point,mobile){
       for(const k of ['x','y','z'])pos[k]-=Math.round(pos[k]/span[k])*span[k]
       const r=Math.min(1,Math.max(0,pos.length()-1.35)*.53)*( .53+.019*seed.z)
       transform.makeScale(r*1.17,r,r)
-      transform.setPosition(pos.add(origin))
-      flakes.setMatrixAt(i,transform)
+      pos.add(origin)
+      if(checkRoof&&start.distanceToPoint(pos)>0&&end.distanceToPoint(pos)<0){
+        const cross=(pos.x-road.x)*right+(pos.z-road.z)*forward
+        if(cross<5.7&&cross>-6)continue
+      }
+      transform.setPosition(pos)
+      flakes.setMatrixAt(drawn++,transform)
     }
+    flakes.count=drawn
     flakes.instanceMatrix.needsUpdate=true
   }
 }

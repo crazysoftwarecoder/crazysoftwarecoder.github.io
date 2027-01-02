@@ -1,3 +1,4 @@
+import {entrance,exit} from './route.js'
 import {air,motes,sunbeams,sunlightGLSL} from './air.js?v=shafts1'
 import * as T from './three.module.min.js'
 
@@ -206,7 +207,7 @@ export function optics(renderer,scene,camera,mobile,sun,sky){
         float lum=dot(c,vec3(.2126,.7152,.0722));
         c=mix(vec3(lum),c,.93);
         c*=mix(vec3(.982,1.,1.027),vec3(1.046,1.009,.96),smoothstep(.025,.46,lum));
-        c*=1.04-.099*dot(ndc,ndc);
+        c*=1.04;
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }
@@ -226,7 +227,7 @@ export function optics(renderer,scene,camera,mobile,sun,sky){
       target.setSize(dims.x,dims.y)
       valid=false
     }
-    dust.visible=!motion.matches&&a.boarding==null&&a.wreck==null
+    dust.visible=(a.s<entrance-4||a.s>exit+7)&&!motion.matches&&a.boarding==null&&a.wreck==null
     renderer.setRenderTarget(target)
     renderer.render(scene,camera)
     atmosphere.draw(dt,valid&&lastMode===hood&&dt>0&&dt<.09,cost)

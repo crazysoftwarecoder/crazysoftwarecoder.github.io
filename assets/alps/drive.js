@@ -2,8 +2,8 @@ import {advanceIntro} from './photo.js'
 import {radio} from './radio.js'
 import {newTraffic,advanceTraffic} from './traffic.js'
 import {tour} from './tour.js'
-import {createSound} from './sound.js'
-import {world} from './world.js'
+import {createSound} from './sound.js?v=gallery1'
+import {world} from './world.js?v=gallery1'
 import {step,createCar,lengthM,curvature,snow,grade} from './physics.js'
 const $=s=>document.querySelector(s)
 function startCar(){return {...createCar(),traffic:newTraffic()}}
@@ -12,6 +12,12 @@ const keys=new Set(),touches=new Map(),go=$('#go')
 const held=k=>keys.has(k)||[...touches.values()].includes(k)
 const updateTour=tour()
 const music=radio($('#music'),$('#track'))
+// Desktop scenic links are untimed previews. Starting a run always resets
+// the car and traffic to the beginning, keeping clean records comparable.
+const params=new URLSearchParams(location.search)
+const scenic=new Map([['hero',245],['wide',3600],['eye',420],['away',2000],['pass',2297],['motion',900]])
+const desktop=!matchMedia('(pointer: coarse)').matches
+let hideHud=desktop&&params.get('hud')==='0'
 let audio,muted=false
 let impactLabel, hits=0,lastHit=-5,penalty=0
 function clock(s){
@@ -73,7 +79,7 @@ function depart(){
   delete a.photoTime
   state='drive'
   $('#skipRide').hidden=true
-  $('main').hidden=false
+  $('main').hidden=hideHud
 }
 $('#skipRide').onclick=depart
 $('canvas').onclick=depart
@@ -97,7 +103,7 @@ go.onclick=()=>{
     $('#skipRide').hidden=false
   }else{
     state='drive'
-    $('main').hidden=false
+    $('main').hidden=hideHud
   }
   $('section').hidden=true
   last=performance.now()
@@ -122,6 +128,10 @@ $('#sound').onclick=e=>{
 }
 const key=e=>({ArrowLeft:'a',ArrowRight:'d',ArrowUp:'w',ArrowDown:'s',' ':'hand'})[e.key]||e.key.toLowerCase()
 addEventListener('keydown',e=>{
+  if(desktop&&state==='drive'&&key(e)==='h'&&!e.repeat){
+    hideHud=!hideHud
+    $('main').hidden=hideHud
+  }
   if(state==='wrecked'&&!e.repeat&&['Enter','r'].includes(key(e))){e.preventDefault();return go.click()}
   if(state==='boarding'&&['w','a','s','d','hand','Enter','Escape'].includes(key(e)))depart()
   if(state==='drive'&&key(e)==='hand')e.preventDefault()
@@ -383,6 +393,39 @@ world($('canvas')).then(draw=>{
   render(a,0,0)
   go.disabled=false
   go.textContent='Start engine'
+  const view=params.get('cam')
+  if(desktop&&scenic.has(view)){
+    const parked=startCar()
+    parked.s=scenic.get(view)
+    parked.x=1.48
+    parked.traffic=[]
+    const angle=view==='eye'?1:0
+    $('section').hidden=true
+    let previewFrame
+    const returnToStart=()=>{
+      cancelAnimationFrame(previewFrame)
+      removeEventListener('keydown',leave)
+      $('canvas').removeEventListener('click',returnToStart)
+      $('section').hidden=false
+      render(a,0,0)
+      requestAnimationFrame(frame)
+    }
+    const leave=e=>{if(['Escape','Enter','w'].includes(key(e)))returnToStart()}
+    addEventListener('keydown',leave)
+    $('canvas').addEventListener('click',returnToStart)
+    let previous=performance.now()
+    function overlook(now){
+      previewFrame=requestAnimationFrame(overlook)
+      if(contextLost)return
+      const dt=Math.min(.05,(now-previous)*.001)
+      previous=now
+      parked.time+=dt
+      render(parked,dt,angle)
+    }
+    render(parked,0,angle)
+    previewFrame=requestAnimationFrame(overlook)
+    return
+  }
   if(state==='done'){
     const duration=matchMedia('(prefers-reduced-motion: reduce)').matches?0:4200
     const phase=duration?Math.min(1,(now-freezeStart)/duration):1

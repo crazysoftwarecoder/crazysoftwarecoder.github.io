@@ -1,3 +1,4 @@
+import {enclosure} from './route.js'
 // Native Web Audio nodes only. No worklet, network request, or audio callback
 // on the game thread. The optional context permits deterministic offline tests.
 export function createSound(context){
@@ -101,6 +102,21 @@ export function createSound(context){
   delay.delayTime.value=.009
   exhaust.amp.connect(delay).connect(filter('lowpass',550,.4)).connect(gain(.28)).connect(bus)
 
+  // Early returns from the concrete wall and roof, followed by a short,
+  // damped tail. Leave the open-air sound and the music bus untouched.
+  const gallery=typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches?null:gain(0)
+  if(gallery){
+    exhaust.amp.connect(gallery)
+    road.amp.connect(gain(.43)).connect(gallery)
+    for(const [time,level,pan] of [[.023,.47,-.65],[.049,.31,.42],[.093,.17,-.18]]){
+      const tap=ctx.createDelay(.15),side=ctx.createStereoPanner()
+      side.pan.value=pan
+      tap.delayTime.value=time
+      const low=filter('lowpass',1450,.63)
+      gallery.connect(tap).connect(low).connect(gain(level)).connect(side).connect(bus)
+      low.connect(gain(.31)).connect(tap)
+    }
+  }
   let muted=false,paused=false,lastGear,lastGas=0,boost=0,lastLift=-Infinity,lastHit=-Infinity
   function volume(){set(out.gain,muted||paused?0:.51,.016)}
   function resume(){
@@ -230,6 +246,8 @@ export function createSound(context){
   }
   function update(a,dt,hood,input){
     if(paused)return
+    const inside=gallery?enclosure(a.s??0):0
+    if(gallery)set(gallery.gain,inside*(hood===2?.71:1),.055)
     const shift=!!a.shift
     const load=a.gas*(shift?.23:1)
     const speed=clamp(a.v/55)
@@ -269,7 +287,7 @@ export function createSound(context){
     set(induction.amp.gain,(.046+.26*load)*(.65+rev*.65)*(hood?1.4:1))
     set(road.amp.gain,.28*Math.sqrt(speed))
     set(road.eq.frequency,215+speed*310)
-    set(wind.amp.gain,.57*speed**1.53*(hood?1.25:1))
+    set(wind.amp.gain,.57*speed**1.53*(hood?1.25:1)*(1-.56*inside))
     set(wind.eq.frequency,610+speed*560)
     const slip=clamp(a.slip)*clamp(a.v/5)
     set(skid.amp.gain,slip*.47,.02)
