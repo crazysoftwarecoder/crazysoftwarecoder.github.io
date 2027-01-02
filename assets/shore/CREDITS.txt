@@ -1,0 +1,28 @@
+Stillwater uses the site's copy of Three.js r160 (MIT, ../alps/three-LICENSE.txt).
+CC0 textures from Poly Haven
+https://polyhaven.com/a/oak_wood_planks
+https://polyhaven.com/a/oak_veneer_01
+https://polyhaven.com/a/marble_01
+https://polyhaven.com/a/coast_sand_01
+https://polyhaven.com/a/fabric_pattern_05
+https://polyhaven.com/a/ingwe_beach_sunny
+https://polyhaven.com/a/the_sky_is_on_fire
+https://polyhaven.com/a/rough_linen
+https://polyhaven.com/a/wood_planks_dirt
+https://polyhaven.com/a/rough_wood
+https://polyhaven.com/a/palm_bark
+https://polyhaven.com/a/blue_painted_planks
+https://polyhaven.com/a/corrugated_iron_02
+surf.mp3 — original Sound-generated beach ambience, filtered and crossfaded for looping.
+https://polyhaven.com/a/grass_ground
+https://polyhaven.com/a/concrete_pavement_02
+https://polyhaven.com/a/clay_roof_tiles_02
+https://polyhaven.com/a/white_plaster_02
+https://polyhaven.com/a/leafy_grass
+https://polyhaven.com/a/asphalt_02
+https://polyhaven.com/a/island_tree_02
+https://polyhaven.com/a/jacaranda_tree
+https://polyhaven.com/a/flower_gazania
+https://polyhaven.com/a/grass_bermuda_01
+https://polyhaven.com/a/shrub_02
+world-taste-hook.js — world-taste, Prasenjit Nayak, MIT. See world-taste-LICENSE.txt and https://github.com/StarKnightt/world-taste

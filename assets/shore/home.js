@@ -1,0 +1,346 @@
+import {installWorldTaste} from './world-taste-hook.js'
+import {fireBowl} from './embers.js'
+import {daylight} from './daylight.js'
+import {headlands} from './coast.js'
+import {traffic} from './traffic.js'
+import {gardenBeds,lawn} from './landscape.js?v=2'
+import {onLand} from './district.js?v=2'
+import {officeX,inOffice} from './office.js'
+import {pendants} from './breeze.js'
+import {surf} from './surf.js'
+import {finish,porchProbe} from './finish.js'
+import * as T from '../alps/three.module.min.js'
+import {house} from './house.js?v=2'
+import {bay} from './bay.js'
+
+const $=id=>document.getElementById(id),PI=Math.PI
+const scene=new T.Scene(),cam=new T.PerspectiveCamera(68,1,.035,520)
+const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'})
+const canvas=renderer.domElement
+$('view').append(canvas)
+renderer.shadowMap.enabled=true
+renderer.shadowMap.type=T.PCFSoftShadowMap
+renderer.shadowMap.autoUpdate=false
+renderer.shadowMap.needsUpdate=true
+const hemi=new T.HemisphereLight(0xc7ddff,0xa68465,1.9),sun=new T.DirectionalLight(0xffdea6,2.45)
+scene.add(hemi,sun)
+sun.position.set(-35,35,-60)
+sun.castShadow=true
+Object.assign(sun.shadow.camera,{left:-18,right:18,bottom:-18,top:18,near:.25,far:165})
+sun.shadow.mapSize.set(4096,4096);sun.shadow.normalBias=.008;sun.shadow.bias=-.0002
+const sea=bay(scene)
+const composite=finish(renderer,cam)
+const {solid,lights,seats,fans,anchors,neighborhood}=house(scene)
+gardenBeds(scene,renderer).catch(e=>console.warn('Garden assets unavailable',e))
+headlands(scene)
+const blades=lawn(scene)
+const drive=traffic(scene),fire=fireBowl(scene)
+const indirect=daylight(scene)
+const deskSeats=seats.filter(s=>s.office)
+const sway=pendants(scene,anchors)
+const reflectPorch=porchProbe(scene,renderer)
+const locations=[
+ ['Front porch',-.04,3.4,-5.53,1.025,-.143],
+ ['Living room',-.85,3.4,2.18,-.39,-.14],
+ ['Bedroom',-3.12,3.4,-.64,.56,-.105],
+ ['Carport',-4.09,0,5.93,-.24,-.186],
+ ['Beach lounge',2.32,0,-5.52,-.67,-.16],
+ ['Jetty',-.41,0,-22.3,-.54,-.348],
+ ['Shoreline',13.82,0,-11.42,2.265,.224],
+ ['Beach surf',-.63,0,-17.84,1.19,-.177],
+ ['Ocean office',officeX+1.86,3.4,.44,.531,-.225],
+ ['Backyard',-6.74,0,26.3,-.495,.044],
+ ['Ocean Avenue',-4.77,0,37.88,1.91,.015],
+ ['Bay Street',2.17,0,49.88,3.14,.048],
+ ['Pier view',-33,0,-10.1,.737,.042],
+ ['Cedar Street',-.47,0,79.33,1.53,.01],
+ ['Coast flight',29,24,44,.74,-.523]
+]
+const flight=locations.length-1
+let flightAngle=.74,flightOffset=0
+let index=0,yaw=0,pitch=0,feet=new T.Vector3(),target=null,dusk=0,evening=false
+let sitting=null,restore,joy={x:0,y:0},drag=null,lastAction=performance.now(),lastT=0
+const dialog=$('panel'),keys=new Set()
+const clamp=T.MathUtils.clamp
+function resize(){
+ cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()
+ renderer.setPixelRatio(Math.max(1,Math.min(devicePixelRatio,2,Math.sqrt(4600000/(innerWidth*innerHeight)))))
+ renderer.setSize(innerWidth,innerHeight)
+}
+resize();addEventListener('resize',resize)
+function wake(){lastAction=performance.now();document.body.classList.remove('quiet')}
+function goto(i){
+ index=(i+locations.length)%locations.length
+ const [name,x,y,z,a,p]=locations[index]
+ flightAngle=a;flightOffset=0
+ feet.set(x,y,z);yaw=a;pitch=p;sitting=null;target=null
+ $('location').textContent=name
+ dialog.close();wake()
+}
+const options=new URLSearchParams(location.search)
+goto(options.get('view')==='coast'?flight:0)
+if(options.get('light')!=='day'){
+ evening=true;dusk=1
+ $('light').lastElementChild.textContent='Dusk'
+}
+let meter,frames=0,epoch=0
+if(options.has('stats')&&options.get('hud')!=='0'){
+ meter=document.createElement('output')
+ meter.style.cssText='position:fixed;top:90px;left:3%;padding:7px;background:#132223cc;font:12px monospace;pointer-events:none'
+ document.body.append(meter)
+}
+function surface(x,z,upper){
+ if(x>8.12 && x<9.36 && z>=-4.82 && z<=2.02)return 3.4*(2.02-z)/6.84
+ if(upper){
+  if(x>=7.5 && x<9.36 && z> -7.34 && z< -4.79)return 3.4
+  if(x> -12.62 && x< -7.45 && z> -4.17 && z<1.37)return 3.4
+  if(Math.abs(x)<7.59 && z> -7.32 && z<6.02)return 3.4
+ }else if(onLand(x,z)||(Math.abs(x)<.925 && z>=-24.7 && z< -11.39))return 0
+}
+function move(dx,dz){
+ const x=feet.x+dx,z=feet.z+dz
+ const upper=feet.y>1.7,y=surface(x,z,upper)
+ if(y==null||Math.abs(y-feet.y)>.18)return false
+ if(solid.some(b=>b.up===upper&&Math.abs(b.x-x)<b.w*.5+.19&&Math.abs(b.z-z)<b.d*.5+.19))return false
+ feet.set(x,y,z);return true
+}
+function stand(){
+ if(sitting){feet.copy(restore);sitting=null}
+ wake()
+}
+function takeChair(s){
+ if(!sitting)restore=feet.clone()
+ sitting=s;target=null;yaw=s.a+(s.office?0:.135);pitch=s.office?-.244:s.garden?-.237:-.094
+ feet.set(s.x,s.y-1.6,s.z);wake()
+}
+function sit(){
+ if(index===flight){goto(9);return}
+ if(index>=10)return
+ if(sitting){stand();return}
+ if(heading()===9){takeChair(seats.find(s=>s.garden));return}
+ if(heading()===8){takeChair(deskSeats[feet.x<officeX?0:1]);return}
+ takeChair(feet.y<1?seats[1]:feet.z< -3.74?seats[0]:seats[2])
+}
+$('sit').onclick=sit
+function heading(){
+ if(index===flight)return flight
+ if(sitting?.garden)return 9
+ if(sitting?.office || (feet.y>1.65 && inOffice(feet.x,feet.z)))return 8
+ if(sitting)return sitting===seats[0]?0:sitting===seats[1]?4:1
+ if(feet.y>1.65)return feet.z< -3.8?0:feet.x< -6.5?0:feet.x< -2.6?2:1
+ if(feet.z>74)return 13
+ if(feet.z>49)return 11
+ if(feet.z>35||Math.abs(feet.x)>18&&feet.z>-8)return 10
+ if(feet.z>7.25)return 9
+ if(feet.x< -18)return 12
+ if(feet.z< -11.5)return feet.z> -19?7:5
+ if(Math.abs(feet.x)>8||feet.z< -7.3)return 6
+ return feet.x<0||feet.z>2?3:4
+}
+function switchChair(){
+ if(sitting?.office)takeChair(deskSeats.find(s=>s!==sitting))
+}
+const swap=document.createElement('button')
+swap.id='swap';swap.textContent='Swap';swap.title='Switch chair (C)'
+swap.hidden=true;swap.onclick=switchChair;$('sit').after(swap)
+function point(e){
+ if(index===flight)return
+ const ray=new T.Raycaster(),v=new T.Vector3()
+ ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam)
+ if(!sitting&&heading()===8){
+  for(const seat of deskSeats){
+   const bounds=new T.Box3(new T.Vector3(seat.x-.404,3.43,seat.z-.36),new T.Vector3(seat.x+.404,4.93,seat.z+.43))
+   if(ray.ray.intersectsBox(bounds)){takeChair(seat);return}
+  }
+ }
+ if(sitting){stand();return}
+ const level=feet.y>1.7?3.4:0
+ if(ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),-level),v)&&v.distanceTo(feet)<28){
+  stand();target=v
+ }
+}
+canvas.onpointerdown=e=>{
+ wake();canvas.setPointerCapture(e.pointerId)
+ drag={id:e.pointerId,x:e.clientX,y:e.clientY,a:yaw,p:pitch,far:false}
+}
+canvas.onpointermove=e=>{
+ wake();if(!drag||drag.id!==e.pointerId)return
+ const dx=e.clientX-drag.x,dy=e.clientY-drag.y
+ if(Math.hypot(dx,dy)>4)drag.far=true
+ if(index===flight)flightOffset+=drag.a-dx*.004-yaw
+ yaw=drag.a-dx*.004;pitch=clamp(drag.p-dy*.004,-1.4,1.38)
+}
+canvas.onpointerup=e=>{if(drag?.id===e.pointerId&&!drag.far)point(e);drag=null}
+canvas.onpointercancel=()=>drag=null
+canvas.onwheel=e=>{cam.fov=clamp(cam.fov+e.deltaY*.024,33,87);cam.updateProjectionMatrix();wake()}
+$('stick').onpointerdown=e=>{$('stick').setPointerCapture(e.pointerId);stand();target=null}
+$('stick').onpointermove=e=>{
+ const s=$('stick');if(!s.hasPointerCapture(e.pointerId))return
+ const r=s.getBoundingClientRect()
+ joy.x=clamp((e.clientX-r.x-48)/37,-1,1);joy.y=clamp((e.clientY-r.y-48)/37,-1,1)
+ s.firstChild.style.transform='translate('+joy.x*29+'px,'+joy.y*29+'px)'
+}
+$('stick').onlostpointercapture=()=>{joy.x=joy.y=0;$('stick').firstChild.style.transform=''}
+function toggle(){
+ evening=!evening;$('light').lastElementChild.textContent=evening?'Dusk':'Day';wake()
+}
+$('light').onclick=toggle
+$('full').onclick=async()=>{
+ if(document.fullscreenElement)await document.exitFullscreen()
+ else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen()
+ else document.body.classList.toggle('immersive')
+ wake()
+}
+document.onfullscreenchange=()=>{document.body.classList.toggle('immersive',!!document.fullscreenElement);wake()}
+document.onkeydown=e=>{
+ if(dialog.open||e.metaKey||e.ctrlKey||e.altKey)return
+ const k=e.key.toLowerCase()
+ if(!e.repeat){
+  if(k==='e')sit()
+  if(k==='c')switchChair()
+  if(k==='f')$('full').click()
+  if(k==='t')toggle()
+  if(k==='escape'){stand();document.body.classList.remove('immersive')}
+  if(k==='?')$('help').click()
+ }
+ if(['w','s','a','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k)){
+  e.preventDefault();stand();target=null
+ }
+ keys.add(k);wake()
+}
+document.onkeyup=e=>keys.delete(e.key.toLowerCase())
+window.onblur=()=>{keys.clear();drag=null;target=null}
+$('prev').onclick=()=>goto(index-1)
+$('next').onclick=()=>goto(index+1)
+$('home').onclick=()=>goto(1)
+$('close').onclick=()=>dialog.close()
+function panel(title,body){
+ keys.clear();target=null;dialog.querySelector('h2').textContent=title
+ $('content').innerHTML=body
+ $('content').querySelectorAll('[data-id]').forEach(b=>{
+  b.onclick=()=>goto(Number(b.dataset.id))
+  b.onkeydown=e=>{if(e.key==='Enter')b.click()}
+ })
+ dialog.showModal()
+}
+$('places').onclick=$('location').onclick=()=>panel('Places',locations.map(([name],i)=>
+ '<button data-id="'+i+'" class="'+(i===index?'active':'')+'">'+name+'<span>↗</span></button>').join(''))
+$('plans').onclick=()=>{
+ const zones=[[0,18,40,258,54],[8,18,94,90,108],[2,108,94,70,108],[1,178,94,98,108],[7,18,237,92,40],[5,110,237,94,40],[12,204,237,92,40],[6,18,277,278,34],[3,18,311,137,40],[4,155,311,141,40],[9,18,351,278,42],[10,18,393,144,40],[11,162,393,134,40],[13,18,433,278,36]]
+ panel('Floor plan','<svg viewBox="0 0 316 488"><text x="18" y="28">UPSTAIRS</text><text x="18" y="227">GROUND</text>'+
+ zones.map(([i,x,y,w,h])=>'<g role="button" tabindex="0" data-id="'+i+'"><rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'"/><text text-anchor="middle" x="'+(x+w/2)+'" y="'+(y+h/2+4)+'">'+locations[i][0]+'</text></g>').join('')+
+ '<path stroke="#876" d="M277 47h21v143h-21zM287 70v93l-5-9m5 9 5-9"/></svg>')
+}
+$('help').onclick=()=>panel('Take your time','<p>Drag to look around. Click or tap a clear spot on the floor to walk there. On a keyboard use WASD or the arrow keys, and hold Shift to walk faster. Scroll to zoom.</p><p>Choose Coast flight in Places for an orbit over the neighborhood. Land returns you to the backyard.</p><p>Follow the porch to the outside stairs, or choose a spot in Places. Use the joystick on touchscreens.</p><p><b>E</b> &nbsp; Sit or stand<br><b>C</b> &nbsp; Switch office chairs<br><b>T</b> &nbsp; Day or dusk<br><b>F</b> &nbsp; Fullscreen</p><p>When seated or in fullscreen, the controls fade away. Move the pointer or tap to bring them back.</p>')
+dialog.onclick=e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close()}}
+const key=(a,b)=>Number(keys.has(a)||keys.has(b))
+const daySky=new T.Color(0xc7ddff),nightSky=new T.Color(0xa9c4e8)
+const soil=new T.Color(0xa68465),sandGlow=new T.Color(0x5a4636)
+const sunDay=new T.Color(0xffefd8),sunLow=new T.Color(0xffbf7a)
+let clockTime=performance.now()*.001,timeScale=1
+if(options.get('hud')==='0')document.body.classList.add('clean')
+const views={
+ hero:{place:0,angle:1.025,tilt:-.143,fov:68,sunset:true},
+ wide:{place:6,angle:2.269,tilt:.207,fov:71},
+ detail:{place:9,seat:true,fov:68,sunset:true},
+ street:{place:11,fov:63},
+ motion:{place:7,angle:1.19,tilt:-.177,fov:66,sunset:true}
+}
+installWorldTaste({
+ cameras:views,
+ setTimeScale(value){if(Number.isFinite(value))timeScale=clamp(value,0,1)},
+ setView(view){
+   drag=null;keys.clear();joy.x=joy.y=0
+   goto(view.place)
+   if(view.seat)sit()
+   if(view.angle!=null)yaw=view.angle
+   if(view.tilt!=null)pitch=view.tilt
+   if(evening!==!!view.sunset)toggle()
+   dusk=Number(evening)
+   cam.fov=view.fov;cam.updateProjectionMatrix()
+   // Allow the new view, shadow map and reflection probe to settle.
+   return new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
+ }
+})
+function frame(ms){
+ renderer.info.reset()
+ const now=ms*.001,dt=Math.max(0,Math.min(now-lastT,.05))*timeScale
+ if(lastT>0)clockTime+=Math.max(0,now-lastT)*timeScale
+ else clockTime=now
+ lastT=now
+ const t=clockTime
+ dusk+=((evening?1:0)-dusk)*(1-Math.exp(-dt*3))
+ indirect(dusk)
+ hemi.color.copy(daySky).lerp(nightSky,dusk)
+ hemi.groundColor.copy(soil).lerp(sandGlow,dusk)
+ hemi.intensity=1.02-dusk*.52;sun.intensity=4.4-dusk*1.2
+ sun.color.copy(sunDay).lerp(sunLow,dusk)
+ lights.forEach(l=>l.intensity=dusk*8)
+ // Track the walkable district in snapped steps to preserve near-field shadows.
+ const aerial=index===flight
+ const sx=aerial?0:Math.round(feet.x/12)*12,sz=aerial?12:Math.round(feet.z/12)*12
+ const radius=aerial?64:22
+ // Snap the short day/dusk transition to limit shadow-map renders.
+ const phase=Math.round(dusk*10)/10
+ const elevation=T.MathUtils.lerp(35,Math.tan(Math.PI/30)*Math.hypot(35,60),phase)
+ if(sun.shadow.camera.right!==radius||sun.position.y!==elevation){
+   Object.assign(sun.shadow.camera,{left:-radius,right:radius,top:radius,bottom:-radius})
+   sun.shadow.camera.updateProjectionMatrix()
+   sun.position.y=elevation;renderer.shadowMap.needsUpdate=true
+ }
+ if(sun.target.position.x!==sx||sun.target.position.z!==sz){
+   sun.target.position.set(sx,0,sz);sun.target.updateMatrixWorld()
+   sun.position.set(sx-35,elevation,sz-60);renderer.shadowMap.needsUpdate=true
+ }
+ fire(t,dusk)
+ neighborhood(t,dusk,feet,renderer)
+ sway(t,dt,dusk)
+ fans.forEach(f=>f.rotation.y=-t*.93)
+ const f=key('w','arrowup')-key('s','arrowdown')-joy.y,r=key('d','arrowright')-key('a','arrowleft')+joy.x
+ const speed=dt*(keys.has('shift')?5.4:2.78)
+ let dx=(r*Math.cos(yaw)-f*Math.sin(yaw)),dz=(-r*Math.sin(yaw)-f*Math.cos(yaw))
+ if(target){dx=target.x-feet.x;dz=target.z-feet.z;if(Math.hypot(dx,dz)<.11){target=null;dx=dz=0}}
+ const dist=Math.hypot(dx,dz)
+ if(index===flight){
+   if(dist>0)goto(9)
+   else{
+     if(!drag&&!dialog.open)flightAngle+=dt*.039
+     feet.set(42*Math.sin(flightAngle),23+Math.sin(2*flightAngle)*3,12+42*Math.cos(flightAngle))
+     yaw=flightAngle+flightOffset
+   }
+ }
+ if(dist>0&&!sitting){
+  let k=speed/(target?dist:Math.max(1,dist))
+  const moved=move(dx*k,0),movedZ=move(0,dz*k)
+  if((!moved||Math.abs(dx)<.01)&&(!movedZ||Math.abs(dz)<.01))target=null
+ }
+ const h=heading()
+ if(h!==index){index=h;$('location').textContent=locations[h][0]}
+ const label=index===flight?'Land':sitting?'Stand':'Sit'
+ $('sit').hidden=index>=10&&index!==flight
+ if($('sit').textContent!==label)$('sit').textContent=label
+ swap.hidden=!sitting?.office
+ document.body.classList.toggle('rest',!!sitting)
+ if(ms-lastAction>3200&&!dialog.open)document.body.classList.add('quiet')
+ if(ms>8500)$('hint').style.opacity=0
+ cam.position.copy(feet);cam.position.y+=1.6
+ cam.rotation.set(pitch,yaw,0,'YXZ')
+ blades(cam.position)
+ drive(dt,cam.position)
+ sea(t,dusk,renderer,cam,sun.position,sun.target.position)
+ reflectPorch(dusk)
+ composite(scene)
+ if(!epoch){epoch=performance.now();$('veil').style.opacity=0}
+ if(meter){
+   frames++
+   if(ms-epoch>1500){
+     meter.textContent=Math.round(frames*1000/(ms-epoch))+' fps  ·  '+canvas.width+' × '+canvas.height+'  ·  '+renderer.info.render.calls+' draws  ·  '+Math.round(renderer.info.render.triangles/1000)+'k triangles'
+     frames=0;epoch=ms
+   }
+ }
+ requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame)
+renderer.info.autoReset=false
+
+surf($('surf'),$('soundicon'))
