@@ -1,6 +1,7 @@
+// Position is the camera, 1.6 m above ground when walking.
 // Measure the stride on the actual walkable surface, after collision handling.
 export function material({x,y,z}){
- if(y>0 || (x>8.12&&x<9.36&&z<=2.02&&z>=-4.82) ||
+ if(y>1.61 || (x>8.12&&x<9.36&&z<=2.02&&z>=-4.82) ||
     (Math.abs(x)<.925&&z< -11.39))return 'wood'
  if(z>=35 || Math.abs(x+3)<1.98&&z> -2.5 ||
     Math.abs(x-6.5)<4.4&&Math.abs(z-22.8)<3.28 ||
@@ -10,33 +11,53 @@ export function material({x,y,z}){
  return z<3?'sand':'grass'
 }
 
-// Heel impact, resonant floor and delayed toe scuff. Vary grain and pitch per footfall.
-function footfall(ctx,type){
- const wood=type==='wood',hard=wood||type==='stone',sand=type==='sand'
- const rate=ctx.sampleRate,buffer=ctx.createBuffer(1,Math.ceil(rate*.4),rate)
- const samples=buffer.getChannelData(0),pitch=(.91+.18*Math.random())*2*Math.PI
- let low=0,grain=0
- for(let i=0;i<samples.length;i++){
-   const t=i/rate,n=Math.random()*2-1
-   low+=.13*(n-low)
-   if(i%55===0)grain=Math.random()**2
-   const heel=Math.exp(-t*32),toe=Math.max(0,t-.064)
-   const scrape=toe*31*Math.exp(-toe*19)
-   const thud=Math.sin(t*pitch*83)*heel
-   const plank=(Math.sin(t*pitch*151)+.46*Math.sin(t*pitch*326))*Math.exp(-t*21)
-   const crunch=(sand?low*2.2:n*.36+low)*(.2+grain)*(heel*.52+scrape)
-   samples[i]=Math.min(1,t*420)*(.14*thud+(hard?
-     (wood?.095*plank:.19*n*Math.exp(-t*65))+.11*n*(heel+scrape*.3):
-     .38*crunch))*Math.min(1,(samples.length-i)/400)
+// Mono sprite: five 480 ms takes per surface, including silence at the tail.
+const first={wood:0,stone:5,grass:10,sand:15}
+function footsteps(ctx){
+ let buffer,loading=false,side=1,distance=0,rest=1,interval=.12
+ const history={}
+ const level=ctx.createGain()
+ level.connect(ctx.destination)
+ function enable(on){
+   level.gain.setTargetAtTime(on?1:0,ctx.currentTime,.012)
+   if(!on){rest=1;return}
+   if(buffer||loading)return
+   loading=true
+   fetch('/assets/shore/footsteps.wav').then(r=>{
+     if(!r.ok)throw new Error('Footstep samples unavailable')
+     return r.arrayBuffer()
+   }).then(data=>ctx.decodeAudioData(data)).then(decoded=>{buffer=decoded})
+     .catch(console.error).finally(()=>{loading=false})
  }
- const source=ctx.createBufferSource()
- source.buffer=buffer
- source.connect(ctx.destination)
- source.start()
+ function walk(dt,pos,travel,running){
+   rest+=dt
+   if(!travel||!buffer)return
+   if(rest>.24){distance=0;interval=.12}
+   rest=0
+   // Integrate actual movement so sliding along a wall and joystick input slow the gait.
+   distance+=travel/(running?1.62:1.31)
+   if(distance<interval)return
+   distance-=interval
+   interval=.955+Math.random()*.09
+   const type=material(pos),recent=history[type]??=[]
+   const choices=[0,1,2,3,4].filter(i=>!recent.includes(i))
+   const take=choices[Math.floor(Math.random()*choices.length)]
+   recent.push(take)
+   if(recent.length>2)recent.shift()
+   const source=ctx.createBufferSource(),gain=ctx.createGain(),pan=ctx.createStereoPanner()
+   source.buffer=buffer
+   source.playbackRate.value=(running?1.03:.94)+Math.random()*.055
+   gain.gain.value=(running?1.04:.82)+Math.random()*.105
+   side*=-1
+   pan.pan.value=side*.105
+   source.connect(gain).connect(pan).connect(level)
+   source.start(0,(first[type]+take)*.48,.48)
+ }
+ return {enable,walk}
 }
 
 export function soundscape(button,icon,radio,pilot,tuner){
- let ctx,stride=0,walking=false
+ let ctx,steps
  const waves=new Audio('/assets/shore/surf.mp3'),music=new Audio('/assets/shore/jazz.mp3')
  for(const a of [waves,music]){a.loop=true;a.preload='none';a.volume=0}
  function display(){
@@ -49,9 +70,14 @@ export function soundscape(button,icon,radio,pilot,tuner){
    pilot.material.color.setHex(music.paused?0x461a08:0xffb42b)
  }
  async function toggle(a,control){
-   if(!a.paused)a.pause()
+   if(!a.paused){a.pause();if(a===waves)steps?.enable(false)}
    else try{
-     if(a===waves){ctx??=new AudioContext();ctx.resume().catch(console.error)}
+     if(a===waves){
+       ctx??=new AudioContext()
+       ctx.resume().catch(console.error)
+       steps??=footsteps(ctx)
+       steps.enable(true)
+     }
      const ready=a.play()
      display()
      await ready
@@ -68,10 +94,6 @@ export function soundscape(button,icon,radio,pilot,tuner){
    const beach=Math.hypot(Math.max(0,pos.z+13),pos.y)
    waves.volume+=(.86/(1+(beach/12)**2)-waves.volume)*decay
    music.volume+=(.6/(1+(radio.distanceTo(pos)/4.4)**2)-music.volume)*decay
-   if(!travel||waves.paused){walking=false;return}
-   const length=running?1.32:.94
-   stride=walking?stride+travel:length
-   walking=true
-   if(stride>=length){stride%=length;footfall(ctx,material(pos))}
+   if(!waves.paused)steps?.walk(dt,pos,travel,running)
  }
 }
