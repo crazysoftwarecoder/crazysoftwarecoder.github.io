@@ -62,9 +62,7 @@ export function grove(scene,trees){
  return (eye,renderer,t)=>{windTime.value=t;for(const refresh of update)refresh(eye,renderer)}
 }
 async function plantGeometry(id){
- const response=await fetch('/assets/shore/'+id+'.mesh')
- if(!response.ok)throw Error('Missing planting geometry '+id)
- const data=await response.arrayBuffer()
+ const data=await new T.FileLoader().setResponseType('arraybuffer').loadAsync('/assets/shore/'+id+'.mesh')
  const [count,indices]=new Uint32Array(data,0,2)
  const geom=new T.BufferGeometry()
  let offset=8

@@ -1,5 +1,5 @@
 import {boardRack,tracks} from './beach.js'
-import {district} from './district.js?v=2'
+import {district} from './district.js?v=3'
 import {office} from './office.js'
 import * as T from '../alps/three.module.min.js'
 const {sin,cos,PI}=Math

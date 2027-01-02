@@ -11,7 +11,7 @@ const loader=new T.TextureLoader().setPath('/assets/alps/')
 // Keep these lightweight rigs independent of the driving game's car and portrait code.
 async function walker(scene,name,x,direction,z,speed,shadow){
  const [data,...materials]=await Promise.all([
-  fetch('/assets/alps/'+name+'.json').then(r=>{if(!r.ok)throw Error(name);return r.json()}),
+  new T.FileLoader().setResponseType('json').loadAsync('/assets/alps/'+name+'.json'),
   ...['body','head','opacity'].map(async part=>{
    const map=await loader.loadAsync(name+'-'+part+'.webp')
    map.colorSpace=T.SRGBColorSpace

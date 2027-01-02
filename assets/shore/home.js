@@ -1,23 +1,51 @@
 import {firstPerson} from './hands.js'
 import {outings} from './outings.js?v=3'
-import {neighbors} from './neighbors.js?v=5'
+import {neighbors} from './neighbors.js?v=6'
 import {installWorldTaste} from './world-taste-hook.js'
 import {fireBowl} from './embers.js'
 import {daylight} from './daylight.js'
 import {headlands} from './coast.js'
 import {traffic} from './traffic.js'
-import {gardenBeds,lawn} from './landscape.js?v=2'
-import {onLand} from './district.js?v=2'
+import {gardenBeds,lawn} from './landscape.js?v=3'
+import {onLand} from './district.js?v=3'
 import {officeX,inOffice} from './office.js'
 import {pendants} from './breeze.js'
 import {soundscape} from './surf.js?v=2'
 import {rituals} from './rituals.js?v=3'
 import {finish,porchProbe} from './finish.js'
 import * as T from '../alps/three.module.min.js'
-import {house} from './house.js?v=5'
+import {house} from './house.js?v=6'
 import {bay} from './bay.js?v=2'
 
 const $=id=>document.getElementById(id),PI=Math.PI
+// Three's manager counts textures and model files, including cached responses.
+// Reserve the final step for a frame with the fully assembled scene.
+const veil=$('veil'),progress=$('progress'),manager=T.DefaultLoadingManager
+let loading=true,assembled=false
+function report(value,phase){
+ if(!loading)return
+ progress.value=Math.max(progress.value,value)
+ $('percent').textContent=progress.value+'%'
+ $('phase').textContent=phase
+}
+report(10,'Building the waterfront')
+manager.onProgress=(_,loaded,total)=>{
+ report(20+Math.floor(75*loaded/total),'Loading scenery')
+}
+manager.onLoad=()=>{
+ assembled=true
+ report(96,'Rendering the view')
+}
+let slowLoad
+function reveal(){
+ if(!loading)return
+ loading=false
+ clearTimeout(slowLoad)
+ manager.onProgress=manager.onLoad=undefined
+ veil.classList.add('done')
+ setTimeout(()=>veil.remove(),460)
+ wake()
+}
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(68,1,.035,520)
 const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'})
 const canvas=renderer.domElement
@@ -259,7 +287,7 @@ $('full').onclick=async()=>{
 }
 document.onfullscreenchange=()=>{document.body.classList.toggle('immersive',!!document.fullscreenElement);wake()}
 document.onkeydown=e=>{
- if(dialog.open||e.metaKey||e.ctrlKey||e.altKey)return
+ if(loading||dialog.open||e.metaKey||e.ctrlKey||e.altKey)return
  const k=e.key.toLowerCase()
  if(!e.repeat)trip.key(k)
  if(trip.active&&!['f','t','?'].includes(k)){
@@ -332,7 +360,7 @@ installWorldTaste({
 // One start per visit, on the first player input after the scene renders.
 let started=false
 function firstInput(e){
- if(!epoch||started||!e.isTrusted||e.target.closest?.('a,dialog,#help'))return
+ if(loading||!epoch||started||!e.isTrusted||e.target.closest?.('a,dialog,#help'))return
  if(e.type==='keydown'&&(e.metaKey||e.ctrlKey||e.altKey||!['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','e','t','r','y','p','b','enter',' '].includes(e.key.toLowerCase())))return
  started=true
  for(const type of ['pointerdown','keydown','wheel'])document.removeEventListener(type,firstInput,true)
@@ -416,7 +444,16 @@ function frame(ms){
  sea(t,dusk,renderer,cam,sun.position,sun.target.position,trip.hull)
  reflectPorch(dusk)
  composite(scene)
- if(!epoch){epoch=performance.now();$('veil').style.opacity=0}
+ if(!epoch){
+   epoch=performance.now()
+   // Optional models can keep streaming once the first playable frame exists.
+   $('enterEarly').onclick=reveal
+   slowLoad=setTimeout(()=>{$('enterEarly').hidden=false},12000)
+ }
+ if(loading&&assembled){
+   report(100,'Ready')
+   requestAnimationFrame(reveal)
+ }
  if(meter){
    frames++
    if(ms-epoch>1500){
@@ -426,5 +463,6 @@ function frame(ms){
  }
  requestAnimationFrame(frame)
 }
+report(20,'Loading scenery')
 requestAnimationFrame(frame)
 renderer.info.autoReset=false
