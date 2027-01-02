@@ -65,3 +65,18 @@ html:has(#launch[open]),html:has(.arc.briefing){overflow:hidden;overscroll-behav
   .arc.briefing #note{display:block;position:absolute;top:calc(50% + 28vw);width:86%;color:#fff9e9;text-align:center;font-size:clamp(15px,4.3vw,24px);line-height:1.42}
 }
 #launch #rush-title:focus{outline:none}#launch [hidden]{display:none}
+
+/* The stage fills the viewport while playing. Pause restores the mixer and guide. */
+.arc.showcase,.arc.deployed:not(.briefing){
+  position:fixed;inset:0;z-index:9999;padding:0;margin:0;
+  display:grid;place-items:center;background:#030908
+}
+.arc:is(.showcase,.deployed) #game{
+  width:min(100vw,200dvh);height:auto;max-height:100dvh;object-fit:contain
+}
+.arc.showcase>:not(#game),.arc.deployed :is(.guide,.mixer,.pad,#note,.cap h1,#sound){display:none}
+.arc.deployed .cap{position:absolute;bottom:10px;right:14px;z-index:1;margin:0;opacity:.22;transition:opacity .2s}
+.arc.deployed .cap:is(:hover,:focus-within){opacity:1}
+.arc.deployed .cap button{background:#061510e3;color:#fff4da;border-color:#fff5;min-width:76px;min-height:40px}
+html:has(.arc.deployed),html:has(.arc.showcase){overflow:hidden;overscroll-behavior:none}
+.arc.capture.deployed .cap{display:none}
