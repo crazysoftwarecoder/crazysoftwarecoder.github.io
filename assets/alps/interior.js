@@ -242,7 +242,7 @@ export function rearView(renderer,scene,frame,chunks,mobile){
   const camera=new T.PerspectiveCamera(19,3.4,.25,305)
   let last=-1
   function update(a,h,tilt,roll){
-    if(a.time>=last&&a.time-last<1/(mobile?14:25))return
+    if(a.time>=last&&a.time-last<1/(mobile?14:25))return false
     last=a.time
     camera.position.copy(frame.position)
     camera.position.y+=1.29
@@ -262,6 +262,7 @@ export function rearView(renderer,scene,frame,chunks,mobile){
       renderer.setRenderTarget(previous)
       renderer.shadowMap.autoUpdate=shadows
     }
+    return true
   }
   return {texture:target.texture,update}
 }

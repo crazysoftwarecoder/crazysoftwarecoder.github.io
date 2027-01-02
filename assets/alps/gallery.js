@@ -25,11 +25,19 @@ export function gallery(scene,point,stone,powder){
         float stains=texture2D(grain,vec2(s*.25+x*.16,y*.18)).g;
         float base=texture2D(grain,vec2((s+x)*.08,y*.071)).r;
         vec3 color=outgoingLight;
+        float grit=texture2D(grain,vec2((s+x)*.57,y*.86+x*.2)).g;
+        float verticalJoint=abs(fract(.25*s+.25*x+.5)-.5);
+        float formwork=min(verticalJoint,abs(fract(.68*y+.5)-.5));
+        float streak=texture2D(grain,vec2((s+x)*.42,.018*y)).r;
+        float weathering=smoothstep(3.6,5.6,y+2.*streak)*smoothstep(.19,.44,streak+grit*.47);
         float under=1.-smoothstep(5.6,6.,y);
         vec3 sky=vec3(.47,.65,.94)*(.018+.245*windowLight);
         vec3 warmth=vec3(.44,.21,.073)*exp(-.183*dot(vec3(arch,x+2.87,y-5.44),vec3(arch,x+2.87,y-5.44)));
         color+=inside*under*(sky+warmth)*(.67+.33*shelter);
-        color+=vec3(.18,.174,.15)*(1.-inside);
+        color+=vec3(.105,.104,.096)*(1.-inside);
+        color*=.7+.92*grit+.48*streak;
+        color*=1.-.39*weathering;
+        color*=.78+.22*smoothstep(0.,.016,formwork);
         color*=mix(.75,1.,seams)*clamp(.68+1.35*stains+.48*base,.66,1.28);
         // Scuppers leave dark streaks below the transverse beams.
         float drain=exp(-7.*abs(4.-arch-.52+.16*stains));
@@ -86,7 +94,7 @@ export function gallery(scene,point,stone,powder){
   const shell=batch(new T.MeshStandardMaterial({map:stone,roughness:.92}))
   const concrete=batch(new T.MeshStandardMaterial({roughness:.83}))
   const snow=batch(new T.MeshStandardMaterial({map:powder,roughness:.97}))
-  const lamps=batch(new T.MeshBasicMaterial(),false)
+  const lamps=batch(new T.MeshBasicMaterial({color:new T.Color(3.8,3.2,2.4)}),false)
   for(let i=0;i<bays;i++){
     const s=entrance+i*bay,e=s+bay
     for(let j=0;j<4;j++){

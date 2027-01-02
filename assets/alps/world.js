@@ -1,25 +1,30 @@
+import {bakeCanopy,wearingCourse} from './verge.js?v=storm1'
+import {trackingView} from './showcase.js?v=storm1'
+import {railway,railCorridor} from './railway.js?v=storm1'
+import {cirque} from './cirque.js?v=storm1'
+import {mountainLight,frontGLSL} from './front.js?v=storm1'
 import {duration as photoDuration,photoClock} from './photo.js?v=return1'
 import {cloudVolume,mistGLSL} from './clouds.js'
-import {wetPass} from './wet.js'
+import {wetPass} from './wet.js?v=storm1'
 import {occupants} from './passenger.js?v=return1'
 import {motorists} from './motorists.js'
 import {flight} from "./flight.js"
 import {horizonGLSL} from './horizon.js'
-import {gallery} from './gallery.js'
+import {gallery} from './gallery.js?v=storm1'
 import {entrance,exit,bay} from './route.js'
 import {pass} from './pass.js?v=gallery1'
 import {tireWake} from './wake.js'
-import {interior,rearView} from './interior.js'
-import {optics} from "./optics.js?v=gallery1"
+import {interior,rearView} from './interior.js?v=storm1'
+import {optics} from "./optics.js?v=storm1"
 import {sanctuary,plantBank,chapel} from './sanctuary.js'
 import {lakeside} from "./lakeside.js?v=gallery1"
-import {reflections} from './reflections.js?v=alpine2'
-import {alpineLake} from './lake.js?v=gallery1'
+import {reflections} from './reflections.js?v=storm1'
+import {alpineLake} from './lake.js?v=storm1'
 import {chalet} from './chalet.js'
 import {geology} from './geology.js?v=alpine2'
 import {forest} from './forest.js?v=gallery1'
 import * as T from './three.module.min.js'
-import {buildM4} from './m4.js?v=return1'
+import {buildM4} from './m4.js?v=storm1'
 import {curvature,snow,bank,heading,elevation,grade,clamp,lengthM} from './physics.js'
 const {sin,cos,abs,PI,max,min,floor}=Math
 const points=[new T.Vector3()]
@@ -64,7 +69,7 @@ export async function world(canvas){
   const noon=new T.Color(mobile?0xffedce:0xffd9a3),late=new T.Color(0xffc58e)
   const skyline=new T.ShaderMaterial({
     defines:{STEPS:mobile?5:9},
-    uniforms:{direction:{value:new T.Vector3()},vapour:{value:cloudVolume()},seconds:{value:0},dusk:{value:0},lake:{value:lake},peaks:{value:peaks},framing:{value:new T.Vector4()}},
+    uniforms:{front:{value:new T.Vector4(0,1,0,0)},direction:{value:new T.Vector3()},vapour:{value:cloudVolume()},seconds:{value:0},dusk:{value:0},lake:{value:lake},peaks:{value:peaks},framing:{value:new T.Vector4()}},
     vertexShader:`
       varying vec3 sight;
       void main(){
@@ -77,6 +82,7 @@ export async function world(canvas){
       uniform vec3 direction;
       ${horizonGLSL}
       ${mistGLSL}
+      ${mobile?'':frontGLSL}
       void main(){
         vec2 uv=horizonUV(sight);
         vec3 summer=texture2D(lake,uv).rgb;
@@ -95,6 +101,7 @@ export async function world(canvas){
         vec3 haze=mix(vec3(.386,.556,.724),vec3(.87,.59,.34),toward*(.46+.38*dusk));
         vec3 ridge=gl_FragColor.rgb;
         gl_FragColor.rgb=mix(ridge,haze,(.029+.148*valley+.08*toward)*(1.-smoothstep(.26,.45,height)));
+        gl_FragColor.rgb=skyLight(gl_FragColor.rgb,normalize(sight),height,toward);
         `}
         #include <colorspace_fragment>
       }`,depthTest:false,depthWrite:false
@@ -111,6 +118,7 @@ export async function world(canvas){
   const sun=new T.DirectionalLight(0xffedce,2.55)
   const fill=mobile?new T.HemisphereLight(0xfffaff,0x70767a,1.12):new T.HemisphereLight(0xb9d5f3,0x8c7957,1.38)
   scene.add(fill,sun,sun.target)
+  const lightFront=mobile?null:mountainLight(scene,skyline.uniforms,fill,sun)
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFSoftShadowMap
   sun.castShadow=true
@@ -126,7 +134,7 @@ export async function world(canvas){
   const across=new T.Vector3().crossVectors(sun.up,sunlight).normalize()
   const vertical=new T.Vector3().crossVectors(sunlight,across).normalize()
   // Roadside world geometry is built once and culled by 80 m sectors.
-  const car=buildM4(scene,rear,skyline.uniforms,people,point)
+  const car=buildM4(scene,rear,skyline.uniforms,people,point,!mobile)
   const chassis=scene.children.at(-1)
   function solid(color,props={}){
     return new T.MeshStandardMaterial({color,side:T.DoubleSide,...props})
@@ -167,7 +175,13 @@ export async function world(canvas){
   const meadow=solid(0x839953,{map:grass})
   const rock=solid(0x999fa7,{map:cliff,normalMap:cn})
   // Vary grain and tyre wear along the route, including the transition to packed snow.
+  const toChassis=new T.Matrix4(),lamps=new T.Vector2()
   tar.onBeforeCompile=shader=>{
+      if(!mobile){
+        shader.uniforms.chassisSpace={value:toChassis}
+        shader.uniforms.beams={value:lamps}
+        shader.fragmentShader='uniform mat4 chassisSpace; uniform vec2 beams;\n'+shader.fragmentShader
+      }
       shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
         #include <map_fragment>
         vec2 uvRoad=vMapUv;
@@ -182,6 +196,7 @@ export async function world(canvas){
         float shelter=smoothstep(${entrance-3}.,${entrance+7}.,route)*(1.-smoothstep(${exit-7}.,${exit+3}.,route));
         damp*=1.-.91*shelter;
         vec3 weather=texture2D(map,vec2(uvRoad.x*.73,uvRoad.y*.157)).rgb;
+        ${wearingCourse}
         float grit=smoothstep(.413,.519,abs(uvRoad.x)+.032*(fine.g-.16));
         diffuseColor.rgb*=vec3(1.12,1.085,1.01)*(.92+.76*weather.g);
         diffuseColor.rgb+=grit*vec3(.082,.066,.04)*(.64+2.4*fine.r);
@@ -192,6 +207,18 @@ export async function world(canvas){
         roughnessFactor=mix(roughnessFactor,.44+.09*tracks,damp);
       `).replace('#include <opaque_fragment>',`
         ${mobile?'':`
+        vec3 roadWorld=cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz;
+        vec3 localRoad=(chassisSpace*vec4(roadWorld,1.)).xyz;
+        float forward=-localRoad.z-2.24;
+        float beamWidth=1.25+.139*max(0.,forward);
+        float sideDistance=(abs(localRoad.x)-.71)/beamWidth;
+        float beam=exp(-1.75*sideDistance*sideDistance);
+        float reach=26.+3.*smoothstep(-.2,1.6,localRoad.x);
+        float cone=beam*smoothstep(0.,4.8,forward)*(1.-smoothstep(9.,reach,forward));
+        outgoingLight+=vec3(.138,.178,.218)*beams.x*cone*(.42+fine.r*3.3);
+        float back=localRoad.z-2.36;
+        float trail=exp(-14.*pow(abs(abs(localRoad.x)-.65),2.)-.91*abs(back));
+        outgoingLight+=vec3(.31,.009,.004)*trail*beams.y*(.22+1.9*weather.g)*smoothstep(.0,.28,back);
         float lampDist=mod(route,${bay}.)-${bay*.5}.;
         vec2 spill=vec2(uvRoad.x*8.+2.88,lampDist);
         outgoingLight*=1.-shelter*(.49-.32*smoothstep(-3.,4.,spill.x-2.88));
@@ -270,6 +297,7 @@ export async function world(canvas){
     return out*(2.2*sin(s*.14+x*.21)+1.4*cos(.26*s)+3.8*sin(.052*s-.1*x)
         +.54*sin(s*.72-x*.61)-out*4.5)
   }
+  const profile=mobile?[4.45,5,5.8,6.6,8,9,11,14,18,25,31]:[4.45,5,5.8,6.6,7.3,8,9,10,11,12,13,14,16,18,20,22,25,28,31]
   function chunk(start){
     const root=new T.Group()
     const end=start+80
@@ -301,6 +329,7 @@ export async function world(canvas){
     function item(geo,material,p,w,h,d,rot=0,tilt=0){
       // Position-based variation keeps the route RNG and mobile planting intact.
       if(!mobile){
+        if(!p)return // reserved railway cutting, after consuming the usual planting seed
         const seed=sin(p.x*15.83+p.z*7.61)*15731.51
         const sample=seed-floor(seed)
         if(material===leaves||material===frost){
@@ -348,6 +377,7 @@ export async function world(canvas){
       }
       const mesh=new T.Mesh(geo,m)
       mesh.receiveShadow=true
+      if(!mobile&&(m===masonry||m===barrier))mesh.layers.enable(3)
       mesh.userData.solidBarrier=m===steel||m===barrier||m===masonry
       root.add(mesh)
     }
@@ -388,7 +418,7 @@ export async function world(canvas){
     }
     for(const side of [-1,1]){
       strip([[4*side,0],[4.45*side,-.026]],winter?packed:verge,3)
-      strip([4.45,5,5.8,6.6,8,9,11,14,18,25,31].map(x=>[side*x,-.026]),snowline,7,true)
+      strip(profile.map(x=>[side*x,-.026]),snowline,7,true)
       strip([[3.67*side,.009],[3.788*side,.009]],stripe,4)
       if(winter&&side===1){
         strip([[4.5,0],[4.53,.86],[4.89,.91],[5.05,0]],barrier,2,false,true)
@@ -465,7 +495,7 @@ export async function world(canvas){
       if(yard(s,x)||abs(x)<14&&sin(s/46)>.58)continue
       if(winter&&(side===1||j%4!==1))continue
       const offset=!mobile&&s>entrance-5&&s<exit+5&&x<0&&x>-12?x-7:x
-      const p=point(s,offset,ground(s,offset)-.4)
+      const p=!mobile&&railCorridor(s,x)?null:point(s,offset,ground(s,offset)-.4)
       if(!winter&&j%4===0&&abs(x)>8.7){
         const size=6+random()*5
         item(broadleaf.geometry,broadleaf.material,p,size,size,size,random()*6)
@@ -507,9 +537,10 @@ export async function world(canvas){
         const s=start+80*random(),x=22+random()*9
         const y=point(s,x,ground(s,x)-.55)
         if(y.y< -3.65)continue
+        const site=!mobile&&railCorridor(s,x)?null:y
         const height=4+random()*10
-        item(trunk,wood,y,height,height,height)
-        item(treeShapes[j%3],leaves,y,height,height,height,random()*6)
+        item(trunk,wood,site,height,height,height)
+        item(treeShapes[j%3],leaves,site,height,height,height,random()*6)
       }
       seed=original
     }
@@ -570,7 +601,8 @@ export async function world(canvas){
         }
         offset=min(x,-reach-(retainingWall?6.15:5.62))
       }
-      item(boulder,winter?snowyRock:rock,point(s,offset,ground(s,offset)-.45),rx,height,r,yaw,tilt)
+      if(!mobile&&railCorridor(s,offset)&&height>3)continue
+      item(boulder,winter?snowyRock:rock,point(s,offset,ground(s,offset)-(mobile?.45:Math.max(.45,height*.23))),rx,height,r,yaw,tilt)
     }
     if(village){
       const s=start+35,x=-13.5
@@ -593,7 +625,7 @@ export async function world(canvas){
         })
       }
       mesh.castShadow=mesh.receiveShadow=true
-      if(material===frost||material===wood)mesh.layers.enable(3)
+      if(material===frost||material===wood||(!mobile&&material===snowyRock))mesh.layers.enable(3)
       if(material.windDepth)mesh.customDepthMaterial=material.windDepth
       root.add(mesh)
     }
@@ -602,6 +634,7 @@ export async function world(canvas){
   }
   for(let s=-80;s<lengthM+500;s+=80)chunks.push(chunk(s))
   if(!mobile){
+    bakeCanopy(chunks,snowline,wood,broadleaf.material,rock,snowyRock)
     // Feather the light-space boundary on bends and fade distant receivers
     // before the next sector or its full-detail trees enter the shadow pass.
     const softShadow=T.ShaderChunk.shadowmap_pars_fragment.replace('return shadow;',`
@@ -627,8 +660,10 @@ export async function world(canvas){
   let cabin
   const traffic=motorists(scene,point,skyline.uniforms)
   const fly=flight(scene,point)
+  const updateRail=mobile?null:railway(scene,point,wall,wn)
   const updateGallery=mobile?null:gallery(scene,point,wall,powder)
   const updatePass=pass(scene,point,mobile)
+  const ridgeView=mobile?null:cirque(scene,skyline.uniforms,cliff,powder)
   let waterTime=0
   const island=mobile?null:sanctuary(scene,point,heading,stone,grass)
   if(island)plantBank(island,{treeShapes,leaves,wood,trunk,broadleaf,shrub,tuft,grassMaterial,rock,formations})
@@ -674,7 +709,7 @@ export async function world(canvas){
     const scale=min(devicePixelRatio,budget,2)*ratio
     // Keep thin branches legible at normal desktop sizes without defeating
     // the pixel budget on large or high-density monitors.
-    const floorScale=min(.85,budget*.78,devicePixelRatio)
+    const floorScale=min(.70,budget*.665,devicePixelRatio)
     renderer.setDrawingBufferSize(width,height,mobile?scale:max(floorScale,scale))
   }
   function render(a,dt,hood=false,finish=null){
@@ -691,7 +726,7 @@ export async function world(canvas){
       if(++frames>=(mobile?(slow?60:240):(slow?32:85))){
         const next=mobile
           ? clamp(ratio+(slow?-.15:frameCost<19?.15:0),.7,1)
-          : clamp(ratio+(slow?-.1:frameCost<17.5?.045:0),.63,1)
+          : clamp(ratio+(slow?-.1:frameCost<17.5?.05:0),.665,1)
         if(next!==ratio){ratio=next;resize()}
         frames=0
       }
@@ -708,7 +743,7 @@ export async function world(canvas){
     if(!cabin)cabin=interior(body,mirror.texture)
     cabin(a,dt,inside)
     for(const {start,root} of chunks){
-      root.visible=start<s+(mobile?300:390)&&start+80>s-24
+      root.visible=start<s+(mobile?300:390)&&start+80>s-(a.rig==='nose'?305:24)
       if(root.visible)for(const mesh of root.children){
         if(mesh.isInstancedMesh&&(mesh.material===leaves||mesh.material===frost)){
           const i=treeShapes.indexOf(mesh.geometry)%species
@@ -831,6 +866,7 @@ export async function world(canvas){
       camera.rotateY(tall?0:.193*settle)
       camera.rotateX(tall?-.21*settle:0)
     }
+    if(a.rig)trackingView(camera,point,a)
     camera.updateProjectionMatrix()
     const high=clamp((elevation(s)-12)/75,0,1)
     // Both lake views are fully hidden by the high pass at the swap.
@@ -849,7 +885,13 @@ export async function world(canvas){
     vertical.crossVectors(sunlight,across).normalize()
     sun.intensity=(mobile?2.5:3)-.66*snow(s)+.29*evening
     scene.fog.density=mobile?.00155+high*.00010:.00235-high*.00035
-    if(!mobile)scene.fog.color.setHex(0x819bad)
+    if(lightFront){
+      lightFront(s,high,evening)
+      const weather=skyline.uniforms.front.value
+      chassis.updateMatrix()
+      toChassis.copy(chassis.matrix).invert()
+      lamps.set(Math.max(weather.w,.44*weather.x,.14*evening),(.007+.176*snow(s)*(1-.95*weather.w))*(a.brake>.12?4:1))
+    }
     sun.target.position.copy(point(s+(mobile?18:29)))
     for(const axis of [across,vertical]){
       const projected=sun.target.position.dot(axis)
@@ -858,17 +900,21 @@ export async function world(canvas){
     sun.position.copy(sun.target.position).add(sunlight)
     traffic(a,hood)
     fly(a)
+    updateRail?.(a)
     updateGallery?.(s)
     updatePass(a,camera)
+    ridgeView?.(s)
     waterTime+=dt
     skyline.uniforms.seconds.value=waterTime
     skyline.uniforms.dusk.value=evening
     if(island)island.visible=s<500
     updateBoats(s,waterTime,camera,wakes)
     updateLake(camera,p,waterTime,frameCost)
-    if(inside)mirror.update(a,h,tilt,roll)
-    capture(a,h,hood,frameCost)
-    updateWet(s,snow(s))
+    // Stagger the two auxiliary cameras on the pass. Avoid submitting
+    // mirror, paint capture and planar reflection in the same frame.
+    const mirrorDrawn=inside&&mirror.update(a,h,tilt,roll)
+    if(mobile||!mirrorDrawn||!snow(s)||frameCost>32)capture(a,h,hood,frameCost)
+    updateWet(s,snow(s),inside)
     finishFrame(a,dt,hood,frameCost)
   }
   return render

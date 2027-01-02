@@ -13,7 +13,7 @@ export function air(renderer,camera,screen,sun,source,sky){
     shadow:{value:sun.shadow.matrix},sunDir:{value:new T.Vector3()},sunColor:{value:sun.color},
     history:{value:null},priorVP:{value:new T.Matrix4()},priorEye:{value:new T.Vector3()},
     reuse:{value:0},jitter:{value:0},steps:{value:56},vapour:sky.vapour,seconds:sky.seconds,
-    framing:sky.framing,priorMeter:{value:null},elapsed:{value:0}
+    front:sky.front,framing:sky.framing,priorMeter:{value:null},elapsed:{value:0}
   }
   const pass=fragmentShader=>new T.Mesh(quad,new T.ShaderMaterial({
     uniforms,vertexShader,fragmentShader,depthWrite:false,depthTest:false
@@ -40,7 +40,7 @@ export function air(renderer,camera,screen,sun,source,sky){
     uniform mat4 invProj,view,shadow,priorVP;
     uniform vec3 sunDir,priorEye,sunColor;
     uniform float seconds,jitter,reuse,steps;
-    uniform vec4 framing;
+    uniform vec4 framing,front;
     varying vec2 p;
     void main(){
       float d=.15/(1.-texture2D(depthMap,p).r*(1.-.15/770.));
@@ -75,8 +75,9 @@ export function air(renderer,camera,screen,sun,source,sky){
       float mu=clamp(dot(ray,sunDir),-1.,1.);
       float phase=.51/pow(1.49-1.4*mu,1.5);
       vec3 tint=mix(sunColor*vec3(1.,.86,.66),vec3(.82,.91,1.),.77*high);
-      vec3 fog=tint*(.021+.062*min(phase,5.))*lit*stride/48.;
+      vec3 fog=tint*(.021+.062*min(phase,5.))*lit*stride/48.*front.y;
       fog+=vec3(.36,.56,.84)*.021*airMass*stride/48.;
+      fog+=vec3(.205,.31,.47)*front.x*airMass*stride*.0021*(1.-.83*front.w);
       // Reproject a point inside the visible air column, rejecting disocclusions.
       float logDepth=log2(d);
       vec4 clip=priorVP*vec4(eye+ray*(dist*.52),1.);

@@ -30,7 +30,7 @@ export function alpineLake(renderer,scene,panorama,mobile,point,island,wakes){
     uniforms:{
       ...waterUniforms(),
       ...(mobile?{}:{
-        wakes:{value:wakes},direction:panorama.direction,coast:{value:shoreline(point)},
+        dusk:panorama.dusk,wakes:{value:wakes},direction:panorama.direction,coast:{value:shoreline(point)},
         islandLocal:{value:island.matrixWorld.clone().invert()}
       }),
       sky:panorama.lake,framing:panorama.framing,t:{value:0},mirrorMap:{value:target.texture},
@@ -65,6 +65,7 @@ export function alpineLake(renderer,scene,panorama,mobile,point,island,wakes){
 
       uniform sampler2D chop;
       uniform vec3 direction;
+      uniform float dusk;
       uniform mat4 islandLocal;
       uniform sampler2D coast;
       uniform vec4 wakes[3];
@@ -125,7 +126,17 @@ export function alpineLake(renderer,scene,panorama,mobile,point,island,wakes){
         vec3 shelf=vec3(.067,.355,.304)*(.92+crest*.59+wind.z*.22);
         vec3 deep=vec3(.009,.113,.167)*(.97+.4*wind.z);
         body=mix(shelf,deep,depth);
-        float reflectivity=.09+fresnel*mix(.39,.66,depth);
+        float reflectedGlow=smoothstep(.026,.158,reflected.y);
+        vec3 late=mix(vec3(.59,.68,.83),vec3(1.18,.70,.52),reflectedGlow);
+        mountains=mix(mountains,mountains*late+.095*reflectedGlow*vec3(1.,.43,.17),dusk);
+        body*=mix(vec3(.87,1.,1.04),vec3(.49,.57,.76),dusk);
+        // Refraction brightens the shallows. A travelling line of broken
+        // foam follows the island as well as the roadside bank.
+        float rolling=sin(3.8*beach-1.88*t+2.73*wind.z+a.x*2.);
+        float breaker=(1.-smoothstep(.42,2.74,abs(beach-1.3)))*smoothstep(.71,.99,rolling+.36*cros.r);
+        froth+=breaker*.29;
+        body+=vec3(.046,.175,.154)*(1.-depth)*max(.0,.35+wind.z+2.5*b.x*cros.y);
+        float reflectivity=.12+fresnel*mix(.41,.74,depth);
         vec3 c=mix(body,mountains,reflectivity)+froth*vec3(.7,.89,.91);
         `}
         vec2 q=.5+.5*projected.xy/projected.w+noise*vec2(.087,.28);
@@ -136,7 +147,10 @@ export function alpineLake(renderer,scene,panorama,mobile,point,island,wakes){
         vec3 sun=${mobile?'normalize(vec3(.58,.139,-.86))':'direction'};
         float glint=pow(max(0.,dot(reflected,sun)),2100.);
         c+=vec3(1.95,1.74,1.34)*glint;
-        gl_FragColor=vec4(mix(c,vec3(.31,.51,.6),smoothstep(130.,460.,dist)*.56),1.);
+        ${mobile?'gl_FragColor=vec4(mix(c,vec3(.31,.51,.6),smoothstep(130.,460.,dist)*.56),1.);':`
+        vec3 horizon=mix(vec3(.31,.51,.6),vec3(.324,.299,.336),dusk);
+        gl_FragColor=vec4(mix(c,horizon,smoothstep(130.,460.,dist)*.56),1.);
+        `}
         #include <colorspace_fragment>
       }`
   })

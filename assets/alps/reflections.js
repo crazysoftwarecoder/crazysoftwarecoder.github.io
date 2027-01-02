@@ -17,6 +17,7 @@ export function reflections(renderer,scene,frame,mobile,sky,trees=[]){
     matrix:new T.Matrix4().multiplyScalar(0)
   }))
   const uniforms={
+    weather:sky.front,keySun:sky.direction,
     lakeSky:sky.lake,peakSky:sky.peaks,framing:sky.framing,dusk:sky.dusk,
     localMaps:{value:views.map(v=>v.target.texture)},
     localVP:{value:views.map(v=>v.matrix)}
@@ -25,6 +26,7 @@ export function reflections(renderer,scene,frame,mobile,sky,trees=[]){
     uniform sampler2D localMaps[4], lakeSky, peakSky;
     uniform mat4 localVP[4];
     uniform float dusk;
+    ${mobile?'':'uniform vec4 weather; uniform vec3 keySun;'}
     ${horizonGLSL}
     vec4 reflectedScene(vec4 clip,sampler2D tex,inout float total){
       vec2 uv=clip.xy/max(.001,clip.w);
@@ -65,6 +67,22 @@ export function reflections(renderer,scene,frame,mobile,sky,trees=[]){
         float grazing=pow(1.-clamp(dot(normal,viewDirLocal),0.,1.),3.);
         float gloss=${fascia?'(.065+.38*grazing)':'(.20+.61*grazing)'};
         float skyWeight=smoothstep(-.08,.15,rayLocal.y)*(.54+.46*grazing);
+        ${mobile?'':`
+        float day=weather.y;
+        float tunnel=weather.w;
+        distant*=mix(vec3(.26,.34,.46),vec3(1.),day);
+        distant*=1.-.64*tunnel;
+        local.rgb*=mix(vec3(.94,.98,1.),vec3(.34,.43,.57),weather.x);
+        local.rgb*=1.-.48*tunnel;
+        float catchLight=max(0.,dot(rayLocal,keySun));
+        float solar=exp(92.*(catchLight-1.))*.21+exp(1550.*(catchLight-1.))*4.;
+        distant+=solar*vec3(1.,.736,.425)*day*(1.-tunnel);
+        // Emerald base coat under a clear dielectric. Grazing surfaces
+        // carry the horizon, face-on panels retain the pigment.
+        outgoingLight*=vec3(.79,1.077,.98);
+        outgoingLight+=vec3(.0,.005,.002)*(1.-grazing)*(1.-.74*tunnel);
+        gloss*=1.07;
+        `}
         vec3 coat=mix(outgoingLight,distant*(1.-.35*dusk),gloss*skyWeight);
         outgoingLight=coat*(1.-local.a*gloss)+local.rgb*gloss;
         #include <opaque_fragment>

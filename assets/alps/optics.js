@@ -1,5 +1,6 @@
+import {halation,responseGLSL} from './halation.js?v=storm1'
 import {entrance,exit} from './route.js'
-import {air,motes,sunbeams,sunlightGLSL} from './air.js?v=shafts1'
+import {air,motes,sunbeams,sunlightGLSL} from './air.js?v=storm1'
 import * as T from './three.module.min.js'
 
 // Build exposure from actual ground speed, including lateral drift.
@@ -26,6 +27,7 @@ const roadsideGLSL=`
     // Reserve the middle 60% for the road and car at every aspect ratio.
     float band=clamp((x-.3)*5.,0.,1.);
     float weight=band*(1.55-.55*band)*(1.-smoothstep(54.,150.,d));
+    if(mode<-.5)return weight*smoothstep(9.,14.,d);
     if(mode>.5)return weight*smoothstep(2.3,3.4,d);
     float car=(1.-smoothstep(.17,.235,x*aspect))*(1.-smoothstep(.56,.67,uv.y));
     return weight*(1.-car);
@@ -108,7 +110,7 @@ function edgeBlur(renderer,scene,camera,direct,motion,sun,mobile=false){
     target.setSize(dims.x,dims.y)
     lens.uniforms.speed.value=strength
     lens.uniforms.aspect.value=camera.aspect
-    lens.uniforms.mode.value=Number(hood)
+    lens.uniforms.mode.value=a.rig?-1:Number(hood)
     renderer.setRenderTarget(target)
     renderer.render(scene,camera)
     rays.draw(light)
@@ -135,11 +137,12 @@ export function optics(renderer,scene,camera,mobile,sun,sky){
   // A cached world module can still call optics without passing the sky.
   sky??=scene.children.find(o=>o.material?.uniforms?.vapour).material.uniforms
   const dust=motes(scene,camera,sun,sky)
+  const diffusion=halation(renderer,screen,target)
   const atmosphere=air(renderer,camera,screen,sun,target,sky)
   const lens=new T.ShaderMaterial({
     uniforms:{
-      ...rays.params,portrait:{value:0},meter:{value:atmosphere.exposure},scatter:{value:atmosphere.map},worldColor:{value:target.texture},depthMap:{value:depth},pixels:{value:dims},
-      reprojection:{value:reproj},strength:{value:0},shutter:{value:0},cameraMode:{value:0}
+      ...diffusion.uniforms,front:sky.front,dusk:sky.dusk,...rays.params,portrait:{value:0},meter:{value:atmosphere.exposure},scatter:{value:atmosphere.map},worldColor:{value:target.texture},depthMap:{value:depth},pixels:{value:dims},
+      tapCount:{value:26},reprojection:{value:reproj},strength:{value:0},shutter:{value:0},cameraMode:{value:0}
     },
     vertexShader:`
       varying vec2 p;
@@ -149,9 +152,10 @@ export function optics(renderer,scene,camera,mobile,sun,sky){
       ${sunlightGLSL}
       ${roadsideGLSL}
       ${portraitGLSL}
+      ${responseGLSL}
       uniform sampler2D worldColor,depthMap,scatter,meter;
       uniform mat4 reprojection;
-      uniform float strength,shutter,cameraMode;
+      uniform float strength,shutter,cameraMode,tapCount;
       uniform vec2 pixels;
       varying vec2 p;
       // Paired depth samples reduce occlusion on smooth planes.
@@ -182,7 +186,8 @@ export function optics(renderer,scene,camera,mobile,sun,sky){
             float sum=1.;
             float jitter=noiseOffset();
             for(int i=1;i<=26;i++){
-              vec2 q=p+shift*((float(i)-jitter)/26.);
+              if(float(i)>tapCount)break;
+              vec2 q=p+shift*((float(i)-jitter)/tapCount);
               float at=metres(texture2D(depthMap,q).r);
               float weight=trailWeight(d,at,cameraMode);
               trail+=texture2D(worldColor,q).rgb*weight;
@@ -200,14 +205,7 @@ export function optics(renderer,scene,camera,mobile,sun,sky){
         vec4 light=texture2D(scatter,p);
         float agreement=1.-smoothstep(.3,2.6,abs(light.a-log2(d)));
         c=(c+light.rgb*agreement)*texture2D(meter,vec2(.5)).r+sunlight(p,z);
-        // Gentle film shoulder, preserving details in snow and chrome.
-        c=max(c,vec3(0.));
-        vec3 excess=max(c-.67,0.);
-        c=min(c,vec3(.67))+excess/(1.+excess*3.);
-        float lum=dot(c,vec3(.2126,.7152,.0722));
-        c=mix(vec3(lum),c,.93);
-        c*=mix(vec3(.982,1.,1.027),vec3(1.046,1.009,.96),smoothstep(.025,.46,lum));
-        c*=1.04;
+        c=develop(c,p);
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }
@@ -215,13 +213,21 @@ export function optics(renderer,scene,camera,mobile,sun,sky){
     depthWrite:false,depthTest:false
   })
   post.add(new T.Mesh(new T.PlaneGeometry(2,2),lens))
-  const fallback=edgeBlur(renderer,scene,camera,direct,motion,sun)
-  let valid=false,lastMode=false,slow=0,reduced=false
+  // Keep the same linear target format under load. Switching to an sRGB
+  // scene pass mid-drive would recompile the entire visible material set.
+  const fullSamples=target.samples
+  let valid=false,lastMode=false,slow=0,stable=0
   return (a,dt,hood,cost)=>{
-    if(reduced)return fallback(a,dt,hood,cost)
-    if(cost>31&&dt>.029)slow++
-    else slow=Math.max(0,slow-1)
-    if(slow>45){reduced=true;dust.visible=false;target.dispose();atmosphere.dispose();valid=false;return fallback(a,dt,hood,cost)}
+    if(dt>0){
+      slow=cost>29?slow+dt:Math.max(0,slow-2*dt)
+      stable=cost<18.5?stable+dt:0
+      if((slow>1.25&&target.samples)||(stable>9&&!target.samples&&fullSamples)){
+        target.dispose()
+        target.samples=slow>1.25?0:fullSamples
+        slow=stable=0
+        valid=false
+      }
+    }
     renderer.getDrawingBufferSize(dims)
     if(target.width!==dims.x||target.height!==dims.y){
       target.setSize(dims.x,dims.y)
@@ -233,16 +239,18 @@ export function optics(renderer,scene,camera,mobile,sun,sky){
     atmosphere.draw(dt,valid&&lastMode===hood&&dt>0&&dt<.09,cost)
     lens.uniforms.scatter.value=atmosphere.map
     lens.uniforms.meter.value=atmosphere.exposure
-    rays.draw(rays.update())
+    diffusion.draw()
+    rays.draw(rays.update()*sky.front.value.y)
     renderer.setRenderTarget(null)
     current.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
     reproj.copy(current).invert().premultiply(prev)
     const enabled=valid&&lastMode===hood&&dt>.001&&dt<.06&&a.time>.15
     const strength=dt>0&&!motion.matches?exposure(a):0
     lens.uniforms.portrait.value=portraitFocus(a)
+    lens.uniforms.tapCount.value=cost>22?14:26
     lens.uniforms.strength.value=strength
     lens.uniforms.shutter.value=enabled?Math.min(3.5,.026/dt)*strength:0
-    lens.uniforms.cameraMode.value=Number(hood)
+    lens.uniforms.cameraMode.value=a.rig?-1:Number(hood)
     prev.copy(current)
     valid=true
     lastMode=hood

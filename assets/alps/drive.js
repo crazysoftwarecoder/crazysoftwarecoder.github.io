@@ -1,9 +1,10 @@
+import {preview as showDrive} from './showcase.js?v=storm1'
 import {advanceIntro} from './photo.js?v=return1'
 import {radio} from './radio.js'
 import {newTraffic,advanceTraffic} from './traffic.js'
 import {tour} from './tour.js'
 import {createSound} from './sound.js?v=gallery1'
-import {world} from './world.js?v=return1'
+import {world} from './world.js?v=storm1'
 import {step,createCar,lengthM,curvature,snow,grade} from './physics.js'
 const $=s=>document.querySelector(s)
 function startCar(){return {...createCar(),traffic:newTraffic()}}
@@ -15,7 +16,7 @@ const music=radio($('#music'),$('#track'))
 // Desktop scenic links are untimed previews. Starting a run always resets
 // the car and traffic to the beginning, keeping clean records comparable.
 const params=new URLSearchParams(location.search)
-const scenic=new Map([['hero',245],['wide',3600],['eye',420],['away',2000],['pass',2297],['motion',900]])
+const scenic=new Map([['hero',245],['wide',3600],['eye',420],['away',2000],['pass',2297],['motion',900],['rail',940],['front',2220],['light',2378],['film',245]])
 const desktop=!matchMedia('(pointer: coarse)').matches
 let hideHud=desktop&&params.get('hud')==='0'
 let audio,muted=false
@@ -133,12 +134,12 @@ addEventListener('keydown',e=>{
     hideHud=!hideHud
     $('main').hidden=hideHud
   }
-  if(state==='wrecked'&&!e.repeat&&['Enter','r'].includes(key(e))){e.preventDefault();return go.click()}
-  if(state==='boarding'&&['w','a','s','d','hand','Enter','Escape'].includes(key(e)))depart()
+  if(state==='wrecked'&&!e.repeat&&['enter','r'].includes(key(e))){e.preventDefault();return go.click()}
+  if(state==='boarding'&&['w','a','s','d','hand','enter','escape'].includes(key(e)))depart()
   if(state==='drive'&&key(e)==='hand')e.preventDefault()
   if(e.repeat)return
   if(state==='drive'&&key(e)==='c')return $('#camera').click()
-  if(['p','Escape'].includes(key(e)))return state==='drive'?menu():state==='paused'&&go.click()
+  if(['p','escape'].includes(key(e)))return state==='drive'?menu():state==='paused'&&go.click()
   if(state==='drive'&&['w','a','s','d','hand'].includes(key(e))){
     e.preventDefault()
     keys.add(key(e))
@@ -403,6 +404,8 @@ world($('canvas')).then(draw=>{
     parked.traffic=[]
     const angle=view==='eye'?1:0
     $('section').hidden=true
+    const film=view==='film'&&!matchMedia('(prefers-reduced-motion: reduce)').matches
+      ?showDrive(parked,render):null
     let previewFrame
     const returnToStart=()=>{
       cancelAnimationFrame(previewFrame)
@@ -412,7 +415,7 @@ world($('canvas')).then(draw=>{
       render(a,0,0)
       requestAnimationFrame(frame)
     }
-    const leave=e=>{if(['Escape','Enter','w'].includes(key(e)))returnToStart()}
+    const leave=e=>{if(['escape','enter','w'].includes(key(e)))returnToStart()}
     addEventListener('keydown',leave)
     $('canvas').addEventListener('click',returnToStart)
     let previous=performance.now()
@@ -421,10 +424,12 @@ world($('canvas')).then(draw=>{
       if(contextLost)return
       const dt=Math.min(.05,(now-previous)*.001)
       previous=now
+      if(film)return film(dt)
       parked.time+=dt
       render(parked,dt,angle)
     }
-    render(parked,0,angle)
+    if(film)film(0)
+    else render(parked,0,angle)
     previewFrame=requestAnimationFrame(overlook)
     return
   }

@@ -4,7 +4,7 @@ import {boarding} from './boarding.js?v=return1'
 import {pane,surround} from './windscreen.js'
 import * as T from './three.module.min.js'
 
-export function buildM4(scene,map,sky,people,point){
+export function buildM4(scene,map,sky,people,point,hdr=false){
   const debris=breakaways(scene,point)
   function group(parent,x=0,y=0,z=0){
     const g=new T.Group()
@@ -517,6 +517,7 @@ export function buildM4(scene,map,sky,people,point){
   }
   // Follow the curved fascia so the light bars remain flush when seen in profile.
   const running=new T.MeshBasicMaterial({color:0xec2223})
+  if(hdr)running.color.multiplyScalar(2.1)
   line(body,red,.007,[[-.273,1.055,2.406],[-.22,1.055,2.416],[0,1.055,2.42],[.22,1.055,2.416],[.273,1.055,2.406]])
   const brake=group(body)
   line(brake,light,.008,[[-.217,1.055,2.418],[0,1.055,2.426],[.217,1.055,2.418]])
@@ -628,6 +629,7 @@ export function buildM4(scene,map,sky,people,point){
     swingBonnet(a,dt)
     brake.visible=a.brake>.12||a.lock>.2
     light.color.set(brake.visible?0xff4e3d:0xff1224)
+    if(hdr)light.color.multiplyScalar(5.7)
     for(const {hub,wheel,front} of wheels){
       const tangent=Math.tan(a.wheel)
       hub.rotation.y=front?-Math.atan(tangent/(1-hub.position.x*tangent/2.86)):0

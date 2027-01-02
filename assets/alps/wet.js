@@ -21,11 +21,23 @@ export function wetPass(renderer,scene,chassis,camera,tar,mobile,sky,point){
         vec2 q=mirrored.xy/mirrored.w*.5+.5;
         float puddles=texture2D(map,uvRoad*vec2(.86,.48)).r;
         float pool=smoothstep(.16,.32,puddles+.051*tracks+.028*sin(uvRoad.y*4.+uvRoad.x*13.));
+        ${mobile?'':`
+        // Irregular run-off patches elongate in the wheel tracks. Break up
+        // the reflected highlights with finer ripples at pool boundaries.
+        vec2 runoff=uvRoad*vec2(.77,.23)+weather.rg*.16;
+        float relief=texture2D(map,runoff).g+.25*asphalt;
+        float rut=1.-smoothstep(.035,.106,abs(abs(abs(uvRoad.x)-.232)-.101));
+        pool=smoothstep(.158,.272,relief+.037*rut+.046*pool-.092*slush);
+        `}
         vec2 grain=texture2D(normalMap,uvRoad*1.26).rg-.5;
         q+=grain*vec2(.029,.085)*mix(1.,.29,pool);
         vec2 border=smoothstep(vec2(.0),vec2(.04),min(q,1.-q));
         vec3 sheen=texture2D(reflection,q).rgb;
         float gloss=mix(.125,.58,pool)*damp*wet*border.x*border.y;
+        ${mobile?'':`
+        float grazing=pow(1.-clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.),4.);
+        gloss*=mix(.66,1.41,grazing)*(1.-.52*slush);
+        `}
         outgoingLight=mix(outgoingLight,sheen,gloss);
       }
       #include <opaque_fragment>
@@ -35,10 +47,13 @@ export function wetPass(renderer,scene,chassis,camera,tar,mobile,sky,point){
   for(const root of [chassis,sky,...scene.children.filter(o=>o.isLight)]){
     root.traverse(o=>o.layers.enable(3))
   }
-  return (s,amount)=>{
+  return (s,amount,inside=false)=>{
     wet.value=amount
     if(!amount)return
-    const width=mobile?384:720
+    // From the driver seat the bonnet hides the near field. Only the
+    // reflected road ahead is visible, so omit the self-reflection pass.
+    const cabin=inside&&!mobile
+    const width=mobile?384:cabin?480:720
     target.setSize(width,Math.min(768,Math.round(width/camera.aspect)))
     const origin=point(s)
     normal.crossVectors(point(s,1).sub(origin),point(s+1).sub(origin)).normalize()
@@ -50,10 +65,16 @@ export function wetPass(renderer,scene,chassis,camera,tar,mobile,sky,point){
     mirror.updateMatrixWorld()
     vp.multiplyMatrices(mirror.projectionMatrix,mirror.matrixWorldInverse)
     const shadows=renderer.shadowMap.autoUpdate
-    renderer.shadowMap.autoUpdate=false
-    renderer.setRenderTarget(target)
-    renderer.render(scene,mirror)
-    renderer.setRenderTarget(null)
-    renderer.shadowMap.autoUpdate=shadows
+    const previous=renderer.getRenderTarget(),visible=chassis.visible
+    try{
+      if(cabin)chassis.visible=false
+      renderer.shadowMap.autoUpdate=false
+      renderer.setRenderTarget(target)
+      renderer.render(scene,mirror)
+    }finally{
+      chassis.visible=visible
+      renderer.setRenderTarget(previous)
+      renderer.shadowMap.autoUpdate=shadows
+    }
   }
 }
