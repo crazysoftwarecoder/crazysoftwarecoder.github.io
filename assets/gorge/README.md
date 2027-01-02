@@ -6,6 +6,13 @@
 
 Run through Dawnwood, cross the falls and reach the Warden at dusk. If the bridge collapses under you, keep moving right to swim to the bank. Each quarter of the Warden’s health costs it a piece of armor. Watch the core before it fires.
 
+## Encounters
+
+- Dawnwood introduces Ravager rifle bursts, Sky Reaper dives and leaping Crawlers. Jump the Butcher’s charge and keep firing through its armor.
+- At the falls, watch the soil for Burrowers. Shoot the Leviathan’s head from the bridge or the river. Both mini-bosses block progress until defeated and restore up to two health segments.
+- In the longer ruins, move between the acid droplets from Bloodspores. Break the Juggernaut’s shield or fire past it. Watch the Gunship’s banking runs and the Siege Walker’s glowing barrel before each missile.
+- The Warden accelerates after losing its first armor plate. At half health it sprouts claws and launches fireballs. In its last quarter it exposes a pulsing core and spreads acid shots.
+
 ## Controls
 
 | Action | Keyboard | Touch |
@@ -25,6 +32,7 @@ For the silent scene previews use `?cam=eye` for the morning forest, `?cam=hero`
 
 ## Art and sound
 
+- The two original sprite sheets, `legion.webp` and `mutants.webp`, were generated with OpenAI image generation for this game. The game animates individual sections in Canvas 2D.
 - The four new WebP backgrounds and cutouts are original generated artwork made for this project with OpenAI image generation. They are `dawnwood`, `falls`, `citadel` and `kapok`. The cover is a game capture.
 - The existing Canopy Rush collection supplies the launch cover, bough, fauna, runner, kneeling and descent poses, fern, rock, drone, tank and Warden. WebP versions of the eight PNG sprites are used for delivery. Original files are retained. This update does not change the rights to any existing assets.
 - The original instrumental score was generated with OpenAI Sound. *Through the Gorge* and *Wrath of the Warden* are two movements of the same orchestral rock piece, each edited for looping. The existing Canopy Rush audio library supplies the introduction score and radio, Joever voice, three shots, land, leap, spark, enemy, blast and cell sounds. Splash noise is synthesized in the game. No music or sound samples were downloaded for this update.
