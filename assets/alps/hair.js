@@ -18,7 +18,7 @@ const fibres=await new T.TextureLoader().loadAsync('/assets/alps/fibers.webp').c
 fibres.flipY=false
 fibres.anisotropy=4
 
-export function flowingHair(head){
+export function flowingHair(head,sunDirection){
   const mobile=matchMedia('(pointer:coarse)').matches
   const {sin,cos,PI}=Math
   const pos=[],uv=[],tangent=[],params=[],index=[]
@@ -250,12 +250,32 @@ export function flowingHair(head){
       if(j)index.push(start-2,start-1,start,start,start-1,start+1)
     }
   }
+  // Shape complete groups of locks together, including the fine veil. The
+  // analytic derivative keeps the strand highlights on the curved section.
+  if(!mobile)for(let i=0;i<pos.length;i+=3){
+    const x=pos[i],y=pos[i+1],z=pos[i+2]
+    const side=x<0?-1:1
+    const weight=T.MathUtils.smoothstep(.138-y,0,.155)
+    const front=T.MathUtils.smoothstep(-z,-.03,.064)
+    const shift=side*.001+front*.003
+    const group=sin(params[(i/3)*4])
+    const phase=y*30+z*18+side*.85+.77*group
+    const bow=.008*Math.sin(phase)+.0026*Math.sin(phase*1.72+1.2)
+    const slope=.008*Math.cos(phase)+.004472*Math.cos(phase*1.72+1.2)
+    const delta=30*tangent[i+1]+18*tangent[i+2]
+    pos[i]+=weight*(side*bow+shift)
+    // Separate the tips and let the longer locks land at uneven heights.
+    pos[i+1]+=T.MathUtils.smoothstep(-y,.035,.16)*(.014*group+.008*sin(53*z))
+    pos[i+2]+=weight*(.014*Math.cos(phase)-front*(side<0?.034:.008))
+    tangent[i]+=weight*side*slope*delta
+    tangent[i+2]-=weight*.014*Math.sin(phase)*delta
+  }
   const g=new T.BufferGeometry()
   for(const [key,data,n] of [['position',pos,3],['uv',uv,2],['axis',tangent,3],['lockInfo',params,4]])
     g.setAttribute(key,new T.Float32BufferAttribute(data,n))
   g.setIndex(index)
   const flow=new V()
-  const lighting=new V(-.65,.79,-.45)
+  const lighting=(!mobile&&sunDirection)||new V(-.65,.79,-.45)
   const material=new T.MeshBasicMaterial({map:fibres,side:T.DoubleSide})
   material.onBeforeCompile=s=>{
     s.uniforms.flow={value:flow}
@@ -275,6 +295,12 @@ export function flowingHair(head){
       transformed.x+=flex*(flow.z*.65+air*(.11*position.x+.009*sin(wave)));
       transformed.y+=drop*(1.-cos(angle))+.005*air*flex*cos(wave+info.x);
       transformed.z+=drop*sin(angle);
+      ${mobile?'':`
+      // A slight breeze at rest with different travel times down the hair.
+      float movement=sin(wave*1.56+info.x*.52)+.38*sin(wave*2.31+info.x);
+      transformed.x+=flex*(.00165+.005*air)*movement;
+      transformed.z+=flex*(.0016+.004*air)*cos(wave*1.34+info.x*.7);
+      `}
       vec3 d=axis;
       d.yz=mat2(cos(angle),-sin(angle),sin(angle),cos(angle))*d.yz;
       hairAxis=normalMatrix*d;
@@ -288,6 +314,7 @@ export function flowingHair(head){
       vec3 L=normalize(mat3(viewMatrix)*hairLight);
       vec3 D=normalize(hairAxis);
       vec3 H=normalize(L+vec3(0.,0.,1.));
+      ${mobile?`
       float angle=dot(D,H)+.08+.055*sin(info.x);
       float gloss=exp(-30.*angle*angle);
       float glint=exp(-155.*(angle-.21)*(angle-.21));
@@ -299,6 +326,28 @@ export function flowingHair(head){
       float rim=pow(1.-abs(normalize(radial).z),3.);
       diffuseColor.rgb*=(.41+.87*sideLight)*depth*streak;
       diffuseColor.rgb+=vec3(.18,.134,.095)*(gloss+.29*glint)*tex.r*(.18+sideLight)+vec3(.23,.14,.068)*rim;
+      `:`
+      vec3 N=normalize(radial);
+      float along=dot(D,H);
+      float phase=info.x+info.w*.47;
+      float visibility=smoothstep(-.52,.83,dot(N,L));
+      float crown=smoothstep(.02,.54,info.z);
+      float scatter=pow(1.-min(1.,abs(N.z)),2.4);
+      float diffuse=.32+.71*visibility+.09*max(0.,N.y);
+      float ambient=smoothstep(.058,.113,length(radial.xz)*.11);
+      diffuse*=mix(.74,1.,ambient);
+      float ribbon=sin(phase*3.31+info.z*4.);
+      float fibre=sin(43.*info.w+phase)*max(0.,1.-fwidth(info.w)*10.);
+      vec3 color=pow(tex,vec3(2.05))*mix(vec3(.17,.107,.074),vec3(.64,.53,.402),crown);
+      color*=info.y*(.91+.21*ribbon+.081*fibre);
+      // Two lobes model surface reflection and warm transmitted light.
+      float reflection=along+.105+.072*sin(phase)+.021*fibre;
+      float transmission=along-.19+.06*ribbon;
+      vec3 sheen=vec3(.21,.181,.144)*exp(-63.*reflection*reflection)
+                +vec3(.135,.079,.029)*exp(-23.*transmission*transmission);
+      diffuseColor.rgb=color*diffuse+sheen*tex.r*(.09+.68*visibility)*(.55+.45*crown);
+      diffuseColor.rgb+=vec3(.245,.149,.071)*scatter*(.07+.86*visibility)*tex.r;
+      `}
     `)
   }
   const edges=material.clone()

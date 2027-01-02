@@ -1,4 +1,4 @@
-import {portrait} from './lena.js?v=portrait16'
+import {portrait} from './lena.js?v=portrait17'
 import {surfaceDetail,jacket} from './portrait.js'
 import {refine} from './refine.js'
 import {wardrobe} from './styling.js?v=fit1'
@@ -143,12 +143,14 @@ export function occupants(loader){
 // Both head atlases pack the cornea in the same separate UV island.
 function portraitLight(material,rider,expression){
   const style=material.onBeforeCompile
+  const contour=rider&&!matchMedia('(pointer:coarse)').matches
   material.roughness=.49
   material.onBeforeCompile=(shader,renderer)=>{
     style.call(material,shader,renderer)
     shader.uniforms.expression={value:expression}
-    shader.vertexShader='uniform vec3 expression; varying float crown;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    shader.vertexShader='uniform vec3 expression; varying float crown; varying float throat;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
+      throat=smoothstep(1.405,1.488,position.y);
       crown=smoothstep(${rider?'1.674,1.706':'1.732,1.76'},position.y);
     `)
     // Both eyes use the same iris island. Move the irises together behind
@@ -162,7 +164,7 @@ function portraitLight(material,rider,expression){
       transformed.y+=expression.z*(1.-smoothstep(.15,1.,length(brow)))*(.89+.11*sign(position.x));
       #include <skinning_vertex>
     `)
-    shader.fragmentShader='varying float crown;\n'+surfaceDetail+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
+    shader.fragmentShader='varying float crown; varying float throat;\n'+surfaceDetail+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
       float pore=pores(vMapUv);
       float gloss=1.-smoothstep(.025,.043,length(vMapUv-vec2(.263,.067)));
@@ -183,6 +185,7 @@ function portraitLight(material,rider,expression){
       outgoingLight*=1.-.15*exp(-dot(cheek,cheek));
       outgoingLight+=eye*(vec3(.003,.009,.012)+.53*exp(-95.*dot(iris-vec2(.17,.22),iris-vec2(.17,.22))));
       ${rider?'outgoingLight=mix(outgoingLight,collarLight(normal),neck);':''}
+      ${contour?'outgoingLight*=mix(vec3(1.),vec3(.66,.53,.46),throat);':''}
       outgoingLight*=1.-.14*smoothstep(.6,.92,rim);
       vec3 rootTone=${rider?'vec3(.16,.089,.04)':'vec3(.012,.007,.005)'};
       outgoingLight=mix(outgoingLight,rootTone*(.54+2.*diffuseColor.rgb)+.04*warmEdge(normal,normalize(vViewPosition)),.91*crown);

@@ -1,7 +1,7 @@
 import {duration as photoDuration} from './photo.js'
 import {cloudVolume,mistGLSL} from './clouds.js'
 import {wetPass} from './wet.js'
-import {occupants} from './passenger.js'
+import {occupants} from './passenger.js?v=portrait17'
 import {motorists} from './motorists.js'
 import {flight} from "./flight.js"
 import {horizonGLSL} from './horizon.js'
@@ -19,7 +19,7 @@ import {chalet} from './chalet.js'
 import {geology} from './geology.js?v=alpine2'
 import {forest} from './forest.js?v=gallery1'
 import * as T from './three.module.min.js'
-import {buildM4} from './m4.js?v=panorama1'
+import {buildM4} from './m4.js?v=portrait17'
 import {curvature,snow,bank,heading,elevation,grade,clamp,lengthM} from './physics.js'
 const {sin,cos,abs,PI,max,min,floor}=Math
 const points=[new T.Vector3()]

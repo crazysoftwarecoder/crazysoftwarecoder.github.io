@@ -1,5 +1,5 @@
 import {duration as photoDuration} from './photo.js'
-import {flowingHair} from './hair.js?v=portrait16'
+import {flowingHair} from './hair.js?v=portrait17'
 import * as walks from './walk.js'
 import * as T from './three.module.min.js'
 
@@ -11,14 +11,15 @@ function ease(t,a,b){
 }
 // Position curves are in the passenger-side half of the car. Mirror the
 // skeleton and its joint goals, leaving both faces in their own handedness.
-export function boarding(body,side,{mesh,rest,joint,expression,animateHead}){
+export function boarding(body,side,{mesh,rest,joint,expression,animateHead},sunDirection){
   const female=side>0
   const seated=new T.Vector3(.39*side,1.077,.158)
   const rig=new T.Group()
   body.add(rig)
   rig.add(mesh)
   const head=joint[5],pelvis=joint[0],trunk=joint[3]
-  const hair=female?flowingHair(head):null
+  const expressive=female&&!matchMedia('(pointer:coarse)').matches
+  const hair=female?flowingHair(head,sunDirection):null
   const rotation=new T.Quaternion()
   const legLength=rest[9].distanceTo(rest[10])+rest[10].distanceTo(rest[11])
   const reachLimit=rest[6].distanceTo(rest[7])+rest[7].distanceTo(rest[8])
@@ -307,6 +308,15 @@ export function boarding(body,side,{mesh,rest,joint,expression,animateHead}){
       face[1]=posing*(female?.17+.62*smile:.24+.24*lookDown)+
         pose*((female?.35:.49)+.59*first+.72*next)+seatedWeight*(mode==='exit'?0:.13)
       face[2]=mode==='exit'?(.56*ease(now,.21,.54)+.39*react)*(1-.36*glance):0
+      if(expressive){
+        // The phone is closer than the scenery. Look to it before the head
+        // finishes turning, with a quick refocus between the two portraits.
+        const focus=beat(photo,1.78,2.47,3.31)+beat(photo,3.32,3.7,4.47)
+        expression.x+=.010*pose+.005*focus-.011*between
+        expression.y-=.005*pose+.012*lookDown+.004*focus
+        expression.z*=.64
+        face[1]*=.94+.044*sin(now*2.2)
+      }
       animateHead?.(face,expression)
       const release=.55*gait+.29*stepOut+.55*react+(female?.85*posing*ease(photo,.81,1.32):0)
       face[3]=clamp(release+(female?.29*seatedWeight:0),0,1)

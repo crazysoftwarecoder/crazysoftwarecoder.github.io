@@ -1,6 +1,6 @@
 import {wreckEffects} from './wreck.js'
 import {bodyDamage,breakaways,bonnetMotion} from './damage.js'
-import {boarding} from './boarding.js'
+import {boarding} from './boarding.js?v=portrait17'
 import {pane,surround} from './windscreen.js'
 import * as T from './three.module.min.js'
 
@@ -584,7 +584,7 @@ export function buildM4(scene,map,sky,people,point){
     const hinge=group(body,side*.85,0,-.84)
     door.position.copy(hinge.position).negate()
     hinge.add(door)
-    const pose=boarding(body,side,people[i])
+    const pose=boarding(body,side,people[i],sky.direction?.value)
     return (progress,a,hood)=>{
       const t=a.wreck!=null?T.MathUtils.clamp(1-(a.wreck-.9-i*.27)/2.64,0,1):
         progress<0?progress:T.MathUtils.clamp((progress-i*.082)/(i?.918:.946),0,1)
