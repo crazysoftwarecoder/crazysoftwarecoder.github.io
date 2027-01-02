@@ -704,7 +704,7 @@ export async function world(canvas){
   const motion=matchMedia("(prefers-reduced-motion: reduce)")
   let width,height,camYaw=0,camGrade=0,ratio=1,frameCost=16,frames=0
   function resize(){
-    const cap=mobile?940000:2250000
+    const cap=mobile?940000:width/height>2.05?2073600:2250000
     const budget=Math.sqrt(cap/(width*height))
     const scale=min(devicePixelRatio,budget,2)*ratio
     // Keep thin branches legible at normal desktop sizes without defeating
