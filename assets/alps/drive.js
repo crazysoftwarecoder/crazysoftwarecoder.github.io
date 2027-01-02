@@ -3,8 +3,8 @@ import {advanceIntro} from './photo.js?v=return1'
 import {radio} from './radio.js'
 import {newTraffic,advanceTraffic} from './traffic.js'
 import {tour} from './tour.js'
-import {createSound} from './sound.js?v=gallery1'
-import {world} from './world.js?v=storm1'
+import {createSound} from './sound.js?v=arrival1'
+import {world} from './world.js?v=arrival1'
 import {step,createCar,lengthM,curvature,snow,grade} from './physics.js'
 const $=s=>document.querySelector(s)
 function startCar(){return {...createCar(),traffic:newTraffic()}}
@@ -44,7 +44,7 @@ function startWreck(){
   audio?.blow()
 }
 function menu(done=false){
-  if(state!=='drive')return
+  if(state!==(done?'runout':'drive'))return
   state=done?'done':'paused'
   keys.clear()
   touches.clear()
@@ -93,6 +93,7 @@ go.onclick=()=>{
     state='done'
   }
   if(state==='done'){
+    ending=null
     launch=null
     activeTurn=null
     a=startCar()
@@ -240,7 +241,7 @@ for(const turn of corners){
   turn.speed=Math.floor(Math.sqrt((6.4-snow(turn.apex)*2)/Math.abs(turn.k))*.36)*10
 }
 let activeTurn=null
-let last=0,remainder=0,launch=null,freezeStart=0,freezeWidth=0,freezeHeight=0
+let last=0,remainder=0,launch=null,freezeWidth=0,freezeHeight=0
 // Three restores its buffers on context restoration. Don't advance the
 // car or submit more GPU work while the browser has reclaimed the context.
 let contextLost=false
@@ -258,10 +259,69 @@ $('canvas').addEventListener('webglcontextrestored',()=>{
   go.disabled=!render
   go.textContent=state==='paused'?'Resume ↗':state==='ready'?'Start engine':'Drive again ↗'
 })
+// The timed car stops at the line. Only its cinematic double travels
+// along the continuation of the road, outside scoring and collision physics.
+let ending=null
+function crossLine(){
+  state='runout'
+  window.gtag?.('event','bmw_m4_finish')
+  const car={...a,wheels:{front:{...a.wheels.front},rear:{...a.wheels.rear}},
+    traffic:a.traffic.map(c=>({...c})),sliding:false,shift:0,contact:0}
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
+  ending={car,elapsed:0,duration:reduced?2.8:6.6,exterior:!!hood,reduced}
+  keys.clear()
+  touches.clear()
+  centerSteering()
+  document.querySelectorAll('.held').forEach(e=>e.classList.remove('held'))
+  $('main').hidden=true
+}
+function driveAway(dt){
+  const shot=ending,b=shot.car
+  dt=Math.min(dt,shot.duration-shot.elapsed)
+  shot.elapsed+=dt
+  const settle=1-Math.exp(-3.5*dt)
+  const distance=b.s-lengthM
+  // Carry the crossing speed into the shot. A slow finisher accelerates
+  // gently while a fast one coasts toward cruising speed.
+  b.v+=(34-b.v)*(1-Math.exp(-dt*.42))
+  const travel=b.v*dt
+  b.s+=travel
+  b.time+=dt
+  b.x+=(1.86-b.x)*(1-Math.exp(-travel/27))
+  b.angle+=(Math.atan((1.86-b.x)/27)-b.angle)*settle
+  for(const k of ['side','yaw','wheel','roll','pitch','ax','ay','slip','lock','brake'])b[k]*=1-settle
+  b.gas+=(.36-b.gas)*settle
+  b.rpm+=(3400-b.rpm)*settle
+  for(const axle of Object.values(b.wheels)){
+    axle.left+=travel/.347
+    axle.right+=travel/.347
+  }
+  b.front+=travel/.347
+  b.rear+=travel/.347
+  for(const c of b.traffic){
+    // Let leading traffic clear the lane and keep followers behind the tripod.
+    if(c.dir>0)c.v=c.s>lengthM?Math.max(c.v,b.v):Math.min(c.v,Math.max(0,lengthM-c.s-8))
+    c.s+=c.dir*c.v*dt
+    c.spin+=c.v*dt/.33
+  }
+  audio?.update(b,dt,0,{gas:b.gas},1/(1+distance/18))
+  render(b,dt,0,shot)
+  if(shot.elapsed>=shot.duration){
+    menu(true)
+    $('small').textContent='European delivery  /  Route complete'
+    $('section').classList.add('arrival')
+    freezeWidth=innerWidth;freezeHeight=innerHeight
+  }
+}
 function frame(now){
   if(contextLost)return requestAnimationFrame(frame)
   const dt=Math.min(.12,Math.max(0,(now-last)/1000))
   last=now
+  if(state==='runout'){
+    driveAway(dt)
+    requestAnimationFrame(frame)
+    return
+  }
   if(state==='wreck'||state==='wrecked'){
     if(a.wreck<9||freezeWidth!==innerWidth||freezeHeight!==innerHeight){
       a.wreck+=dt
@@ -342,6 +402,7 @@ function frame(now){
         }
       }
       remainder-=1/120
+      if(a.s>=lengthM)break
     }
     audio?.update(a,dt,hood,input)
     render(a,dt,hood)
@@ -363,22 +424,11 @@ function frame(now){
       Math.abs(bend)>.012?(bend<0?'↰ LEFT   ':'↱ RIGHT   ')+recommended+' km/h':Math.abs(gradePct)>3?(gradePct>0?'Climb  ':'Descent  ')+Math.abs(gradePct)+'%':''
     cue.classList.toggle('warn',a.v*3.6>recommended+7&&Math.abs(bend)>.012)
 
-    if(a.s>=lengthM){
-      freezeStart=now
-      freezeWidth=freezeHeight=0
-      window.gtag?.('event','bmw_m4_finish')
-      menu(true)
-      $('small').textContent='European delivery  /  Route complete'
-      $('section').classList.add('arrival')
-    }
+    if(a.s>=lengthM)crossLine()
   }
-  if(state==='done'){
-    const duration=matchMedia('(prefers-reduced-motion: reduce)').matches?0:4200
-    const phase=duration?Math.min(1,(now-freezeStart)/duration):1
-    if(phase<1||freezeWidth!==innerWidth||freezeHeight!==innerHeight){
-      render(a,0,0,phase)
-      if(phase===1){freezeWidth=innerWidth;freezeHeight=innerHeight}
-    }
+  if(state==='done'&&ending&&(freezeWidth!==innerWidth||freezeHeight!==innerHeight)){
+    render(ending.car,0,0,ending)
+    freezeWidth=innerWidth;freezeHeight=innerHeight
   }
   requestAnimationFrame(frame)
 }
@@ -432,14 +482,6 @@ world($('canvas')).then(draw=>{
     else render(parked,0,angle)
     previewFrame=requestAnimationFrame(overlook)
     return
-  }
-  if(state==='done'){
-    const duration=matchMedia('(prefers-reduced-motion: reduce)').matches?0:4200
-    const phase=duration?Math.min(1,(now-freezeStart)/duration):1
-    if(phase<1||freezeWidth!==innerWidth||freezeHeight!==innerHeight){
-      render(a,0,0,phase)
-      if(phase===1){freezeWidth=innerWidth;freezeHeight=innerHeight}
-    }
   }
   requestAnimationFrame(frame)
 }).catch(err=>{console.error(err);go.textContent='Reload to retry'})

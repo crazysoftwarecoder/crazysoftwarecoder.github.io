@@ -731,13 +731,28 @@ export async function world(canvas){
         frames=0
       }
     }
+    // Keep scenery, shadows, culling and motion blur at the camera station.
+    // Only the M4 and its wheels move away from the line.
+    if(finish){
+      if(!finish.origin){
+        finish.origin={position:camera.position.clone(),rotation:camera.quaternion.clone(),fov:camera.fov}
+        if(finish.exterior){
+          finish.origin.position.copy(point(lengthM-9,finish.car.x,2.1))
+          finish.origin.rotation.setFromEuler(new T.Euler(-.079,-heading(lengthM),0,'YXZ'))
+          finish.origin.fov=width<height?62:46
+        }
+      }
+      const h=heading(a.s)
+      car(a,point(a.s,a.x,.018),h,Math.atan(grade(a.s)),bank(a.s),0)
+      a={...a,s:lengthM,x:1.86,v:0,side:0}
+    }
     const s=a.s,h=heading(s),tilt=Math.atan(grade(s)),roll=bank(s)
     const p=point(s,a.x,.018)
     const vibration=Math.min(1,a.v/22)*(.00083+.0025*clamp((abs(a.x)-3.05)*1.6,0,1))
     const heave=vibration*(sin(s*1.7)+.43*sin(s*3.47)+.6*cos(s*.99))
     animate(dt)
     tracks(a)
-    car(a,p,h,tilt,roll,hood)
+    if(!finish)car(a,p,h,tilt,roll,hood)
     const inside=hood===2
     const body=chassis.children[0]
     if(!cabin)cabin=interior(body,mirror.texture)
@@ -796,18 +811,17 @@ export async function world(canvas){
       camera.rotateX(-.09+a.pitch*.5+.27*heave)
       camera.fov=tall?75:54+min(a.v*.13,7)
     }
-    if(finish!==null){
-      // Freeze the finish-line instant and move the camera around the car.
-      const ease=1-(1-finish)**3
-      const az=h+.29+.31*ease
-      camera.position.copy(p).add(new T.Vector3(-sin(az)*6.9,1.71-.51*ease,cos(az)*6.9))
-      const shoulder=point(s-6)
-      const side=camera.position.clone().sub(shoulder).dot(right)
-      camera.position.addScaledVector(right,clamp(side,-3.76,3.76)-side)
-      camera.lookAt(p.x,p.y+.73,p.z)
-      camera.rotateY(tall?-.044:Math.min(.33,.237+.043*(camera.aspect-1.78)))
-      camera.rotateX(tall?-.175:.03)
-      camera.fov=tall?clamp(2*Math.atan(.396/camera.aspect)*180/PI,54,96):clamp(2*Math.atan(.78/camera.aspect)*180/PI,42,73)
+    if(finish){
+      const {origin,car,reduced}=finish
+      // Travel-based easing keeps the lens behind even a crawling car.
+      const line=point(lengthM,1.86,1.65)
+      const distance=car.s-lengthM
+      const remaining=(1-min(1,distance/(3*origin.position.distanceTo(line))))**3
+      camera.position.copy(line).lerp(origin.position,remaining)
+      camera.rotation.set(-.033,-heading(lengthM),0,'YXZ')
+      camera.quaternion.slerp(origin.rotation,remaining)
+      const target=reduced?origin.fov:tall?53:36
+      camera.fov=target+(origin.fov-target)*remaining
     }
     if(a.boarding!=null){
       const t=a.boarding,blend=T.MathUtils.smoothstep(t,.79,1)

@@ -244,8 +244,9 @@ export function createSound(context){
       pop.start(start+[.026,.078,.158,.239,.365][i]+.013*noise())
     }
   }
-  function update(a,dt,hood,input){
+  function update(a,dt,hood,input,distanceGain=1){
     if(paused)return
+    if(distanceGain<1&&!muted)set(out.gain,.51*distanceGain,.05)
     const inside=gallery?enclosure(a.s??0):0
     if(gallery)set(gallery.gain,inside*(hood===2?.71:1),.055)
     const shift=!!a.shift
