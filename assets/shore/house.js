@@ -187,9 +187,19 @@ const fizz=mat(0xecac3e),wrapper=mat(0x7f4222,pine)
 function lathe(x,y,z,profile,m){
  return put(new T.LatheGeometry(profile.map(([r,h])=>new T.Vector2(r,h)),32),m,x,y,z)
 }
+// Movable props stay outside the static mesh batch. Pivot at the lip or mouthpiece.
+const props=[]
+function movable(kind,start,x,y,z){
+ const object=new T.Group()
+ object.position.set(x,y,z)
+ scene.add(object)
+ for(const part of root.children.slice(start))object.attach(part)
+ props.push({kind,object,home:object.position.clone()})
+}
 function drinks(x,y,z){
  function beer(X,Z,i){
    shade(X,y-.01,Z,.21,.17)
+   const start=root.children.length
    lathe(X,y,Z,[[0,0],[.039,0],[.046,.009],[.046,.181],[.044,.195],[.025,.23],[.019,.266],[.018,.314],[.022,.318],[.022,.327],[.016,.33],[.014,.313]],bottle)
    cyl(X,y+.105,Z,.0465,.102,labels[i],.0465,root,36).rotation.y=-1.45
    cyl(X,y+.273,Z,.021,.028,brass)
@@ -198,6 +208,7 @@ function drinks(x,y,z){
      const a=j*2.4
      orb(X+.046*cos(a),y+.016+(j%6)*.023,Z+.046*sin(a),.002,.003,.002,glass)
    }
+   movable("drink",start,X,y+.33,Z)
  }
  beer(x-.43,z-.114,0);beer(x-.303,z+.104,1)
  const X=x+.449,Z=z-.092
@@ -222,10 +233,12 @@ function drinks(x,y,z){
  }
  lathe(x-.058,y,z-.053,[[0,0],[.113,.002],[.133,.053],[.115,.057],[.098,.029],[0,.028]],teal)
  for(let i=0;i<2;i++){
+   const start=root.children.length
    const h=y+.071,b=z-.139+i*.064
    rod([x-.19,h,b],[x+.08,h,b+.092],.019,wrapper)
    rod([x+.012,h,b+.069],[x+.043,h,b+.079],.02,brass)
    rod([x+.023,h,b+.073],[x+.034,h,b+.077],.0205,rust)
+   movable("smoke",start,x+.08,h,b+.092)
  }
 }
 function table(x,y,z){
@@ -433,6 +446,7 @@ sofa(2.2,H+.023,.86,PI,blue);table(2.2,H+.02,-.52)
 // A reading chair at the far end of the veranda.
 const chair=new T.Group()
 root.add(chair);chair.position.set(-5.98,H,-5.93);chair.rotation.y=1.85
+seats.push({x:-5.88,y:H+1.25,z:-5.96,a:1.85-PI,porch:true})
 for(const i of [-1,1]){
  for(const j of [-1,1])rod([i*.49,0,j*.42],[i*.46,.68,j*.34],.045,teak,chair)
  round(i*.46,.68,0,.12,.055,.89,.024,teak,chair)
@@ -480,6 +494,19 @@ for(let z of [-7.3,5.6]){
  }
 }
 for(const p of [[-4,5.69,-7.3],[3.8,5.68,-7.3],[-4,2.72,-4],[4,2.72,-5],[-4.6,5.79,1],[2,5.8,2]])lamp(...p)
+// Walnut tabletop receiver with a brass tuning scale and a live pilot lamp.
+const radio=new T.Vector3(.13,H+.93,.86)
+for(const x of [-.15,.41])for(const z of [.69,1.03])box(x,H+.35,z,.045,.7,.045,teak)
+round(.13,H+.71,.86,.74,.07,.51,.025,teak)
+block(.13,.86,.74,.51)
+round(.13,H+.93,.86,.64,.37,.28,.046,timber)
+round(.13,H+.93,1,.57,.29,.02,.009,dark)
+for(let i=0;i<15;i++)box(-.13+i*.019,H+.93,1.015,.009,.25,.012,teak)
+box(.29,H+.99,1.015,.208,.073,.01,cream)
+for(let i=0;i<17;i++)box(.198+i*.011,H+1,1.022,.003,i%4?.019:.04,.004,dark)
+box(.319,H+.99,1.024,.004,.061,.003,rust)
+for(const x of [.226,.354])rod([x,H+.865,1.011],[x,H+.865,1.05],.041,brass)
+const pilot=orb(.29,H+.866,1.022,.011,.011,.011,new T.MeshBasicMaterial({color:0x461a08}),scene)
 // Old galley and a freestanding breakfast table
 box(3.61,H+.45,3.28,4.04,.9,.9,teal);block(3.61,3.28,4.04,.9)
 box(3.61,H+.94,3.28,4.17,.086,1,mat(0xffedd1,tile))
@@ -501,6 +528,7 @@ for(let i=0;i<6;i++)orb(4.56+rand()*.34,H+1.07,3.23+rand()*.25,.094,.094,.094,ma
 function cafe(x,y,z){
  cyl(x,y+.83,z,.77,.09,rail);cyl(x,y+.44,z,.114,.78,timber)
  for(let i of [-1,1]){
+  seats.push({x:x+i*1.07,y:y+1.29,z,a:i*PI/2,porch:true})
   cyl(x+i*1.07,y+.5,z,.33,.1,teal)
   for(let j of [-1,1])for(let k of [-1,1])box(x+i*1.07+j*.17,y+.25,z+k*.17,.068,.5,.068,rail)
  }
@@ -566,6 +594,7 @@ for(const s of [-1,1]){
  const g=new T.Group();root.add(g)
  g.position.set(6.5+s*2.32,.055,22.36)
  g.rotation.y=-s*1.38
+ seats.push({x:g.position.x-s*.1,y:1.28,z:22.38,a:g.rotation.y+PI,garden:true})
  for(const side of [-1,1]){
    for(const k of [-1,1])rod([side*.472,.02,k*.44],[side*.472,.67,k*.35],.037,teak,g)
    round(side*.47,.699,0,.092,.078,1.05,.033,teak,g)
@@ -647,5 +676,5 @@ for(const {m,list} of buckets.values()){
  }
  const mesh=new T.Mesh(geo,mm);mesh.castShadow=mesh.receiveShadow=!mm.isMeshBasicMaterial;scene.add(mesh)
 }
-return {solid,seats,lights,fans,anchors,neighborhood}
+return {props,radio,pilot,solid,seats,lights,fans,anchors,neighborhood}
 }

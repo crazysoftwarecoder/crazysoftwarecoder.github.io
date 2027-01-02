@@ -7,10 +7,11 @@ import {gardenBeds,lawn} from './landscape.js?v=2'
 import {onLand} from './district.js?v=2'
 import {officeX,inOffice} from './office.js'
 import {pendants} from './breeze.js'
-import {surf} from './surf.js'
+import {soundscape} from './surf.js'
+import {rituals} from './rituals.js'
 import {finish,porchProbe} from './finish.js'
 import * as T from '../alps/three.module.min.js'
-import {house} from './house.js?v=2'
+import {house} from './house.js?v=3'
 import {bay} from './bay.js'
 
 const $=id=>document.getElementById(id),PI=Math.PI
@@ -30,12 +31,14 @@ Object.assign(sun.shadow.camera,{left:-18,right:18,bottom:-18,top:18,near:.25,fa
 sun.shadow.mapSize.set(4096,4096);sun.shadow.normalBias=.008;sun.shadow.bias=-.0002
 const sea=bay(scene)
 const composite=finish(renderer,cam)
-const {solid,lights,seats,fans,anchors,neighborhood}=house(scene)
+const {radio,pilot,props,solid,lights,seats,fans,anchors,neighborhood}=house(scene)
 gardenBeds(scene,renderer).catch(e=>console.warn('Garden assets unavailable',e))
 headlands(scene)
 const blades=lawn(scene)
 const drive=traffic(scene),fire=fireBowl(scene)
 const indirect=daylight(scene)
+const actions=rituals(scene,cam,props,radio,pilot,soundscape)
+let transition=null
 const deskSeats=seats.filter(s=>s.office)
 const sway=pendants(scene,anchors)
 const reflectPorch=porchProbe(scene,renderer)
@@ -72,8 +75,11 @@ function wake(){lastAction=performance.now();document.body.classList.remove('qui
 function goto(i){
  index=(i+locations.length)%locations.length
  const [name,x,y,z,a,p]=locations[index]
+ transition=null;actions.reset()
  flightAngle=a;flightOffset=0
  feet.set(x,y,z);yaw=a;pitch=p;sitting=null;target=null
+ cam.position.copy(feet);cam.position.y+=1.6
+ actions.tick(0,null,0,false,index===1)
  $('location').textContent=name
  dialog.close();wake()
 }
@@ -104,29 +110,66 @@ function move(dx,dz){
  if(solid.some(b=>b.up===upper&&Math.abs(b.x-x)<b.w*.5+.19&&Math.abs(b.z-z)<b.d*.5+.19))return false
  feet.set(x,y,z);return true
 }
+function nearest(){
+ const zone=heading()
+ if(![0,1,4,8,9].includes(zone))return
+ let best,range=4.2
+ for(const seat of seats){
+   if(seatZone(seat)!==zone)continue
+   const distance=Math.hypot(feet.x-seat.x,feet.z-seat.z)
+   if(distance<range){best=seat;range=distance}
+ }
+ return best
+}
+function seatZone(s){
+ if(s.garden)return 9
+ if(s.office)return 8
+ if(s.y<3)return 4
+ return s.porch||s.z< -3.8?0:1
+}
+function easeTo(pos,a,p,mode){
+ const turn=Math.atan2(Math.sin(a-yaw),Math.cos(a-yaw))
+ transition={from:feet.clone(),pos,a:yaw,turn,p:pitch,tilt:p-pitch,mode,t:0,
+   duration:matchMedia('(prefers-reduced-motion: reduce)').matches?.16:.78+Math.min(.55,feet.distanceTo(pos)*.15)}
+ actions.reset();target=null;wake()
+}
+function advance(dt){
+ const m=transition
+ if(!m)return
+ m.t=Math.min(1,m.t+dt/m.duration)
+ const t=m.t,k=T.MathUtils.smoothstep(t,0,1)
+ feet.lerpVectors(m.from,m.pos,k)
+ const height=m.mode==='rise'?T.MathUtils.smoothstep(t,0,.72):T.MathUtils.smoothstep(t,.28,1)
+ feet.y=T.MathUtils.lerp(m.from.y,m.pos.y,height)+(m.mode==='swap'?.26*Math.sin(k*PI):-.043*Math.sin(k*PI))
+ yaw=m.a+m.turn*k
+ pitch=m.p+m.tilt*k-.099*Math.sin(k*PI)
+ if(t===1)transition=null
+}
 function stand(){
- if(sitting){feet.copy(restore);sitting=null}
+ if(sitting){
+   easeTo(restore,yaw,pitch,'rise')
+   sitting=null
+ }
  wake()
 }
 function takeChair(s){
+ if(!s||transition)return
  if(!sitting)restore=feet.clone()
- sitting=s;target=null;yaw=s.a+(s.office?0:.135);pitch=s.office?-.244:s.garden?-.237:-.094
- feet.set(s.x,s.y-1.6,s.z);wake()
+ easeTo(new T.Vector3(s.x,s.y-1.6,s.z),s.a,s.office?-.244:s.garden?-.237:-.094,sitting?'swap':'sit')
+ sitting=s
 }
 function sit(){
  if(index===flight){goto(9);return}
- if(index>=10)return
- if(sitting){stand();return}
- if(heading()===9){takeChair(seats.find(s=>s.garden));return}
- if(heading()===8){takeChair(deskSeats[feet.x<officeX?0:1]);return}
- takeChair(feet.y<1?seats[1]:feet.z< -3.74?seats[0]:seats[2])
+ if(transition)return
+ if(sitting)stand()
+ else takeChair(nearest())
 }
 $('sit').onclick=sit
 function heading(){
  if(index===flight)return flight
- if(sitting?.garden)return 9
+ if(sitting)return seatZone(sitting)
  if(sitting?.office || (feet.y>1.65 && inOffice(feet.x,feet.z)))return 8
- if(sitting)return sitting===seats[0]?0:sitting===seats[1]?4:1
+
  if(feet.y>1.65)return feet.z< -3.8?0:feet.x< -6.5?0:feet.x< -2.6?2:1
  if(feet.z>74)return 13
  if(feet.z>49)return 11
@@ -147,6 +190,7 @@ function point(e){
  if(index===flight)return
  const ray=new T.Raycaster(),v=new T.Vector3()
  ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam)
+ if(transition||actions.hit(ray.ray))return
  if(!sitting&&heading()===8){
   for(const seat of deskSeats){
    const bounds=new T.Box3(new T.Vector3(seat.x-.404,3.43,seat.z-.36),new T.Vector3(seat.x+.404,4.93,seat.z+.43))
@@ -196,6 +240,7 @@ document.onkeydown=e=>{
  if(dialog.open||e.metaKey||e.ctrlKey||e.altKey)return
  const k=e.key.toLowerCase()
  if(!e.repeat){
+  actions.key(k)
   if(k==='e')sit()
   if(k==='c')switchChair()
   if(k==='f')$('full').click()
@@ -231,7 +276,7 @@ $('plans').onclick=()=>{
  zones.map(([i,x,y,w,h])=>'<g role="button" tabindex="0" data-id="'+i+'"><rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'"/><text text-anchor="middle" x="'+(x+w/2)+'" y="'+(y+h/2+4)+'">'+locations[i][0]+'</text></g>').join('')+
  '<path stroke="#876" d="M277 47h21v143h-21zM287 70v93l-5-9m5 9 5-9"/></svg>')
 }
-$('help').onclick=()=>panel('Take your time','<p>Drag to look around. Click or tap a clear spot on the floor to walk there. On a keyboard use WASD or the arrow keys, and hold Shift to walk faster. Scroll to zoom.</p><p>Choose Coast flight in Places for an orbit over the neighborhood. Land returns you to the backyard.</p><p>Follow the porch to the outside stairs, or choose a spot in Places. Use the joystick on touchscreens.</p><p><b>E</b> &nbsp; Sit or stand<br><b>C</b> &nbsp; Switch office chairs<br><b>T</b> &nbsp; Day or dusk<br><b>F</b> &nbsp; Fullscreen</p><p>When seated or in fullscreen, the controls fade away. Move the pointer or tap to bring them back.</p>')
+$('help').onclick=()=>panel('Take your time','<p>Drag to look around. Click or tap a clear spot on the floor to walk there. On a keyboard use WASD or the arrow keys, and hold Shift to walk faster. Scroll to zoom.</p><p>Choose Coast flight in Places for an orbit over the neighborhood. Land returns you to the backyard.</p><p>Follow the porch to the outside stairs, or choose a spot in Places. Use the joystick on touchscreens.</p><p><b>E</b> &nbsp; Sit in the nearest seat or stand<br><b>G</b> &nbsp; Sip a drink within reach<br><b>H</b> &nbsp; Smoke a nearby cigar<br><b>R</b> &nbsp; Toggle the living-room jazz radio<br><b>C</b> &nbsp; Switch office chairs<br><b>T</b> &nbsp; Day or dusk<br><b>F</b> &nbsp; Fullscreen</p><p>The speaker switches on waves and footsteps. The radio beside the sofa plays independently.</p><p>When seated or in fullscreen, the controls fade away. Move the pointer or tap to bring them back.</p>')
 dialog.onclick=e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close()}}
 const key=(a,b)=>Number(keys.has(a)||keys.has(b))
 const daySky=new T.Color(0xc7ddff),nightSky=new T.Color(0xa9c4e8)
@@ -252,7 +297,7 @@ installWorldTaste({
  setView(view){
    drag=null;keys.clear();joy.x=joy.y=0
    goto(view.place)
-   if(view.seat)sit()
+   if(view.seat){takeChair(seats.find(s=>s.garden&&s.x===6.5));advance(10)}
    if(view.angle!=null)yaw=view.angle
    if(view.tilt!=null)pitch=view.tilt
    if(evening!==!!view.sunset)toggle()
@@ -309,15 +354,19 @@ function frame(ms){
      yaw=flightAngle+flightOffset
    }
  }
- if(dist>0&&!sitting){
+ advance(dt)
+ let travel=0
+ if(dist>0&&!sitting&&!transition){
+  const oldX=feet.x,oldZ=feet.z
   let k=speed/(target?dist:Math.max(1,dist))
   const moved=move(dx*k,0),movedZ=move(0,dz*k)
+  travel=Math.hypot(feet.x-oldX,feet.z-oldZ)
   if((!moved||Math.abs(dx)<.01)&&(!movedZ||Math.abs(dz)<.01))target=null
  }
  const h=heading()
  if(h!==index){index=h;$('location').textContent=locations[h][0]}
  const label=index===flight?'Land':sitting?'Stand':'Sit'
- $('sit').hidden=index>=10&&index!==flight
+ $('sit').hidden=index!==flight&&!sitting&&!nearest()
  if($('sit').textContent!==label)$('sit').textContent=label
  swap.hidden=!sitting?.office
  document.body.classList.toggle('rest',!!sitting)
@@ -325,6 +374,7 @@ function frame(ms){
  if(ms>8500)$('hint').style.opacity=0
  cam.position.copy(feet);cam.position.y+=1.6
  cam.rotation.set(pitch,yaw,0,'YXZ')
+ actions.tick(dt,transition?null:sitting,travel,keys.has('shift'),index===1&&!transition)
  blades(cam.position)
  drive(dt,cam.position)
  sea(t,dusk,renderer,cam,sun.position,sun.target.position)
@@ -342,5 +392,3 @@ function frame(ms){
 }
 requestAnimationFrame(frame)
 renderer.info.autoReset=false
-
-surf($('surf'),$('soundicon'))

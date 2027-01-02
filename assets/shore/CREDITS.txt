@@ -26,3 +26,4 @@ https://polyhaven.com/a/flower_gazania
 https://polyhaven.com/a/grass_bermuda_01
 https://polyhaven.com/a/shrub_02
 world-taste-hook.js — world-taste, Prasenjit Nayak, MIT. See world-taste-LICENSE.txt and https://github.com/StarKnightt/world-taste
+jazz.mp3 — original instrumental piano trio generated with Sound, looped for the living-room radio.

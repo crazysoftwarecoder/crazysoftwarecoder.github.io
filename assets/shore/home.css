@@ -47,3 +47,9 @@ header,footer,#stick{transition:opacity .7s}
 @media(max-width:420px){.rest footer:has(#swap:not([hidden])) a{display:none}}
 #sit[hidden]{display:none}
 body.clean :is(header,footer,#stick,#hint,#veil,output){display:none!important}
+#actions{position:fixed;bottom:85px;left:50%;transform:translateX(-50%);display:flex;gap:6px;white-space:nowrap;transition:opacity .5s}
+#actions button{background:#162522dc;color:#fff7e8;border:1px solid #ffffff40;backdrop-filter:blur(12px);padding:0 13px;font-size:13px}
+#actions button:hover,#actions [aria-pressed=true]{color:#172520;background:#f3e7c9}
+#actions [hidden],.clean #actions{display:none}
+.quiet:is(.rest,.immersive) #actions{visibility:hidden;opacity:0}
+@media(max-width:520px){#actions{bottom:146px}#actions button{padding:0 9px}}
