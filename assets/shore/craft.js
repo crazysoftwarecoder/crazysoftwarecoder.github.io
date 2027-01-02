@@ -94,12 +94,12 @@ export function dinghy(scene,wood){
    }
    const rim=new T.CatmullRomCurve3(ribs.map(({z,w,h})=>new T.Vector3(s*w,h,z)))
    mesh(boat,new T.TubeGeometry(rim,36,.043,8,false),plank,0,0,0)
-   const pivot=group(boat,s*.93,.6,-.39)
+   const pivot=group(boat,s*.93,.6,-.04)
    if(s<0)pivot.rotation.y=-1.64
    cyl(pivot,brass,0,0,0,.047,.12)
    const shaft=group(pivot)
-   cyl(shaft,plank,s*.42,0,0,.028,2.32).rotation.z=PI/2
-   cyl(shaft,rubber,-s*.61,0,0,.032,.25).rotation.z=PI/2
+   cyl(shaft,plank,s*.36,0,0,.028,2.46).rotation.z=PI/2
+   cyl(shaft,rubber,-s*.715,0,0,.032,.28).rotation.z=PI/2
    oval(shaft,plank,s*1.59,0,0,.385,.031,.127)
    box(shaft,jade,s*1.78,0,0,.068,.06,.205)
    oars.push({pivot,shaft,s})
@@ -115,7 +115,7 @@ export function dinghy(scene,wood){
    const ring=mesh(scene,new T.RingGeometry(.95,1,40),m,0,-1.23,0)
    ring.rotation.x=-PI/2;ring.visible=false;return ring
  })
- const smoothDock=p=>(1-T.MathUtils.smoothstep(p.x,3,4))*T.MathUtils.smoothstep(p.z,-28,-25)
+ const smoothDock=p=>(1-T.MathUtils.smoothstep(p.x,3,4))*T.MathUtils.smoothstep(p.z,-26,-22)
  let phase=0,stroke=-1
  function rock(t,dt,power,steer){
    boat.position.y=-1.34+.052*sin(t*1.54)+.024*cos(t*2.26)
@@ -128,8 +128,8 @@ export function dinghy(scene,wood){
      const velocity=T.MathUtils.clamp(power+s*steer,-1,1)
      const wet=cos(phase)>0
      const stow=s<0?smoothDock(boat.position):0
-     pivot.rotation.y=T.MathUtils.damp(pivot.rotation.y,s*(stow*1.64-(1-stow)*.57*sin(phase)*velocity),7,dt)
-     shaft.rotation.z=-s*(.14+Math.min(1,Math.abs(velocity))*(.17+.146*cos(phase)))
+     pivot.rotation.y=T.MathUtils.damp(pivot.rotation.y,s*(stow*1.64-(1-stow)*.32*sin(phase)*velocity),7,dt)
+     shaft.rotation.z=-s*(.14+Math.min(1,Math.abs(velocity))*(.17+.13*cos(phase)))
      shaft.rotation.x=wet&&active?.91:0
      if(active&&wet&&stroke!==Math.floor(phase/(2*PI)+.25)){
        const ring=ripples[((stroke+1)%3)*2+(s>0?1:0)]
@@ -143,5 +143,7 @@ export function dinghy(scene,wood){
      if(r.material.opacity<=0)r.visible=false
    }
  }
- return {boat,rock}
+ // Share the actual half-width and rim height at each station with the sea shader.
+ const hull={boat,profile:ribs.map(({w,h})=>new T.Vector2(w,h))}
+ return {boat,rock,oars,hull}
 }

@@ -1,6 +1,6 @@
 import * as T from '../alps/three.module.min.js'
 
-export function rituals(scene,cam,props,radio,pilot,soundscape){
+export function rituals(scene,cam,props,radio,pilot,soundscape,hands){
  const bar=document.createElement('div')
  bar.id='actions'
  document.body.append(bar)
@@ -10,7 +10,7 @@ export function rituals(scene,cam,props,radio,pilot,soundscape){
  }
  const drink=button('Sip · G'),smoke=button('Cigar · H'),tuner=button('Radio · R')
  const sound=soundscape(document.getElementById('surf'),document.getElementById('soundicon'),radio,pilot,tuner)
- const ember=new T.Mesh(new T.SphereGeometry(.019,12,8),new T.MeshBasicMaterial({color:0xff6520}))
+ const ember=new T.Mesh(new T.SphereGeometry(.012,12,8),new T.MeshBasicMaterial({color:0xff6520}))
  const mist=document.createElement('canvas')
  mist.width=mist.height=64
  const brush=mist.getContext('2d'),gradient=brush.createRadialGradient(32,32,0,32,32,32)
@@ -68,12 +68,14 @@ export function rituals(scene,cam,props,radio,pilot,soundscape){
    const smooth=T.MathUtils.smoothstep
    const lift=smooth(elapsed,0,.78)*(1-smooth(elapsed,end-.81,end))
    const tilt=smooth(elapsed,.54,1.03)*(1-smooth(elapsed,end-.95,end-.41))
-   const dest=new T.Vector3(cigar?.025:.015,-.069,-.102).applyQuaternion(cam.quaternion).add(cam.position)
+   const portrait=1-smooth(cam.aspect,.5,1)
+   const dest=new T.Vector3(cigar?.012-.035*portrait:.012-.033*portrait,-.072,-.108-.044*portrait).applyQuaternion(cam.quaternion).add(cam.position)
    const obj=active.object
    obj.position.lerpVectors(active.home,dest,lift)
    obj.position.y+=.19*Math.sin(lift*Math.PI)
-   const rotation=new T.Quaternion().setFromEuler(new T.Euler(cigar?.08:.55+tilt*1.12,cigar?-1.63:0,cigar?-.11:.19))
+   const rotation=new T.Quaternion().setFromEuler(new T.Euler(cigar?.08:.55+tilt*1.12,cigar?-1.09:.095*portrait,cigar?-.11:.17-.29*portrait))
    obj.quaternion.identity().slerp(rotation.premultiply(cam.quaternion),lift)
+   hands.hold(obj,cigar,lift)
    if(cigar){
      ember.material.color.setRGB(.34+tilt,.053+.16*tilt,.009)
      wisps.forEach((w,i)=>{
@@ -88,7 +90,7 @@ export function rituals(scene,cam,props,radio,pilot,soundscape){
    }
  }
  const bounds=new T.Box3().setFromCenterAndSize(radio,new T.Vector3(.68,.42,.34))
- return {tick,key,reset,hit(ray){
+ return {tick,key,reset,get busy(){return !!active},hit(ray){
    if(!near||!ray.intersectsBox(bounds))return false
    tuner.click();return true
  }}

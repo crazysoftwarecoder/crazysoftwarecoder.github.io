@@ -64,19 +64,46 @@ export function bay(scene){
  const expand=x=>x*(23+474*x**6)
  for(let i=0;i<verts.count;i++)verts.setXYZ(i,expand(verts.getX(i)),0,-15-expand(verts.getY(i)))
  const ocean=new T.Mesh(grid,new T.ShaderMaterial({
-  uniforms,
-  vertexShader:`uniform float time;varying vec3 pos; varying vec4 screen;`+swell+breakers+`
+  uniforms:{
+    ...uniforms,
+    worldToBoat:{value:new T.Matrix4()},
+    hullProfile:{value:null}
+  },
+  vertexShader:`uniform float time;varying vec3 pos; varying vec4 screen;
+   uniform mat4 worldToBoat;
+   varying vec3 localWater;`+swell+breakers+`
    void main(){
      pos=position;pos.x+=floor(cameraPosition.x/12.)*12.;
      float shoal=smoothstep(-21.,-16.,pos.z);
      pos.y=-1.35+swell(pos.xz).x*(1.-.73*shoal)+breaker(pos.xz).x;
+     // Ease tall breakers down just around the gunwales, retaining the swell outside.
+     localWater=(worldToBoat*vec4(pos,1.)).xyz;
+     float edge=length(localWater.xz*vec2(1.,.46));
+     if(edge<1.9 && localWater.y>.32){
+       float high=localWater.y-.32;
+       pos.y-=(high-high/(1.+high*7.))*(1.-smoothstep(1.05,1.9,edge));
+       localWater=(worldToBoat*vec4(pos,1.)).xyz;
+     }
      screen=projectionMatrix*viewMatrix*vec4(pos,1.);
      gl_Position=screen;
    }`,
   fragmentShader:atmosphere+swell+breakers+`
    uniform sampler2D reflection;
+   uniform vec2 hullProfile[25];
+   varying vec3 localWater;
+   // Match the 24 intervals and flared sides in dinghy(). Clip before shading
+   // so reflections, whitewater and the base surface all stop at the hull.
+   bool insideDinghy(vec3 p){
+     if(abs(p.z)>2. || abs(p.x)>1.)return false;
+     float station=(p.z+2.)*6.;
+     int i=min(int(station),23);
+     vec2 rib=mix(hullProfile[i],hullProfile[i+1],station-float(i));
+     float height=clamp((p.y+.28)/(rib.y+.28),0.,1.);
+     return abs(p.x)<rib.x*(.51+.49*sqrt(height))+.003;
+   }
    varying vec4 screen;
    void main(){
+     if(insideDinghy(localWater))discard;
      vec3 eye=cameraPosition-pos;
      float dist=length(eye);eye/=dist;
      vec2 p=pos.xz;
@@ -194,7 +221,10 @@ export function bay(scene){
  const cut=new T.Plane(),q=new T.Vector4(),plane=new T.Vector4()
  const previousView=new T.Matrix4(),previousLens=new T.Matrix4()
  let previous=-1,previousDusk=-1
- return (t,d,renderer,cam,light,targetPoint)=>{
+ return (t,d,renderer,cam,light,targetPoint,hull)=>{
+   hull.boat.updateWorldMatrix(true,false)
+   ocean.material.uniforms.worldToBoat.value.copy(hull.boat.matrixWorld).invert()
+   ocean.material.uniforms.hullProfile.value=hull.profile
    uniforms.solar.value.subVectors(light,targetPoint).normalize()
    cam.getWorldDirection(direction)
    const halfAngle=Math.atan(Math.tan(cam.fov*Math.PI/360)*Math.hypot(1,cam.aspect))

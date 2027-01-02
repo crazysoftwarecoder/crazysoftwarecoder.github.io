@@ -1,5 +1,6 @@
-import {outings} from './outings.js'
-import {neighbors} from './neighbors.js?v=4'
+import {firstPerson} from './hands.js'
+import {outings} from './outings.js?v=3'
+import {neighbors} from './neighbors.js?v=5'
 import {installWorldTaste} from './world-taste-hook.js'
 import {fireBowl} from './embers.js'
 import {daylight} from './daylight.js'
@@ -10,11 +11,11 @@ import {onLand} from './district.js?v=2'
 import {officeX,inOffice} from './office.js'
 import {pendants} from './breeze.js'
 import {soundscape} from './surf.js?v=2'
-import {rituals} from './rituals.js?v=2'
+import {rituals} from './rituals.js?v=3'
 import {finish,porchProbe} from './finish.js'
 import * as T from '../alps/three.module.min.js'
-import {house} from './house.js?v=4'
-import {bay} from './bay.js'
+import {house} from './house.js?v=5'
+import {bay} from './bay.js?v=2'
 
 const $=id=>document.getElementById(id),PI=Math.PI
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(68,1,.035,520)
@@ -39,8 +40,9 @@ headlands(scene)
 const blades=lawn(scene)
 const drive=traffic(scene),fire=fireBowl(scene)
 const indirect=daylight(scene)
-const actions=rituals(scene,cam,props,radio,pilot,soundscape)
-const locals=neighbors(scene,cam)
+const hands=firstPerson(scene,cam)
+const actions=rituals(scene,cam,props,radio,pilot,soundscape,hands)
+const locals=neighbors(scene,cam,hands)
 let transition=null
 const deskSeats=seats.filter(s=>s.office)
 const sway=pendants(scene,anchors)
@@ -77,7 +79,7 @@ resize();addEventListener('resize',resize)
 function wake(){lastAction=performance.now();document.body.classList.remove('quiet')}
 // Keep the controls visible while a seated visitor uses a touch action.
 document.addEventListener('pointerdown',wake,true)
-const trip=outings(scene,cam,timber,keys,()=>{
+const trip=outings(scene,cam,timber,keys,hands,()=>{
  target=drag=null;actions.reset();wake()
 },boat=>{
  if(boat)goto(5)
@@ -404,12 +406,14 @@ function frame(ms){
  if(ms>8500)$('hint').style.opacity=0
  cam.position.copy(feet);cam.position.y+=1.6
  cam.rotation.set(pitch,yaw,0,'YXZ')
+ hands.begin()
  trip.update(dt,t,index,!transition&&!dialog.open&&feet.z< -3.8,clamp(f,-1,1),clamp(r,-1,1))
  actions.tick(dt,transition||trip.active?null:sitting,travel,keys.has('shift'),index===1&&!transition)
- locals.update(dt,!trip.active&&index===0&&!transition&&feet.z< -3.8&&feet.y>2.7,!drag&&!travel&&!dialog.open,trip.flying,trip.quack)
+ locals.update(dt,!trip.active&&!actions.busy&&index===0&&!transition&&feet.z< -3.8&&feet.y>2.7,!drag&&!travel&&!dialog.open,trip.flying,trip.quack)
+ if(sitting&&sitting===deskSeats[0]&&!transition)hands.keyboard(officeX-.48,t)
  blades(cam.position)
  drive(dt,cam.position)
- sea(t,dusk,renderer,cam,sun.position,sun.target.position)
+ sea(t,dusk,renderer,cam,sun.position,sun.target.position,trip.hull)
  reflectPorch(dusk)
  composite(scene)
  if(!epoch){epoch=performance.now();$('veil').style.opacity=0}

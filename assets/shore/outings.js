@@ -1,5 +1,5 @@
 import * as T from '../alps/three.module.min.js'
-import {quad,dinghy} from './craft.js'
+import {quad,dinghy} from './craft.js?v=3'
 const {sin,cos,atan2,hypot,PI}=Math
 const {clamp,smoothstep,damp}=T.MathUtils
 const V=(...a)=>new T.Vector3(...a)
@@ -46,9 +46,9 @@ function ui(){
  }
  return {controls,chat,take,held}
 }
-export function outings(scene,cam,wood,keys,prepare,disembark,porch){
+export function outings(scene,cam,wood,keys,hands,prepare,disembark,porch){
  const {drone,pad,sticks,rotors}=quad(scene)
- const {boat,rock}=dinghy(scene,wood)
+ const {boat,rock,oars,hull}=dinghy(scene,wood)
  const {controls,chat,take,held}=ui()
  const calls=new Audio('/assets/shore/squawk.mp3'),impact=new Audio('/assets/shore/impact.mp3')
  let muted=false,delivered=false
@@ -171,11 +171,13 @@ export function outings(scene,cam,wood,keys,prepare,disembark,porch){
    cam.quaternion.copy(origin.quaternion).slerp(view.quaternion,k)
    controls.classList.toggle('distant',p.distanceToSquared(rail)>85)
    const lift=mode==='pickup'?smoothstep(age,.55,1.42):mode==='land'?smoothstep(-p.z,5.75,9):1
-   goal.set(0,-.154,-.325).applyQuaternion(cam.quaternion).add(cam.position)
+   const scale=Math.max(1,.815/cam.aspect)*Math.tan(34*PI/180)/Math.tan(cam.fov*PI/360)
+   goal.set(0,-.126*Math.max(1,scale),-.351*scale).applyQuaternion(cam.quaternion).add(cam.position)
    pad.position.lerpVectors(controller,goal,lift)
    pad.quaternion.identity().slerp(cam.quaternion,lift)
    pad.rotateX(.58*lift)
    sticks[0].rotation.x=-vertical*.43;sticks[1].rotation.set(-f*.44,0,-r*.44)
+   hands.pilot(pad,sticks,lift)
  }
  const route=[]
  function row(dt,f,r){
@@ -211,11 +213,12 @@ export function outings(scene,cam,wood,keys,prepare,disembark,porch){
      if(age>1.45){heading=0;boat.rotation.y=0;finish(true);return}
    }
    boat.rotation.y=heading
-   view.position.set(0,1.57,1.17);boat.localToWorld(view.position)
-   view.rotation.set(-.35+tilt+boat.rotation.x*.47,heading+pan,boat.rotation.z*.55,'YXZ')
+   view.position.set(0,1.57,cam.aspect<.8?1.255:.94);boat.localToWorld(view.position)
+   view.rotation.set((cam.aspect<.8?-.41:-.445)+tilt+boat.rotation.x*.47,heading+pan,boat.rotation.z*.55,'YXZ')
    const mix=mode==='board'?smoothstep(age,0,1.35):mode==='stepOff'?1-smoothstep(age,0,1.44):1
    cam.position.lerpVectors(origin.position,view.position,mix)
    cam.quaternion.copy(origin.quaternion).slerp(view.quaternion,mix)
+   hands.paddle(oars,boat,smoothstep(mix,.58,1))
  }
  function update(dt,t,index,ready,f,r){
    zone=index;clock+=dt;age+=dt
@@ -246,7 +249,7 @@ export function outings(scene,cam,wood,keys,prepare,disembark,porch){
      ({board:'Boarding',dock:'Returning to jetty',stepOff:'Mooring',pickup:'Taking off',return:'Returning home',land:'Landing',crash:'Signal lost'})[mode]
    if(text&&$('telemetry').textContent!==text)$('telemetry').textContent=text
  }
- return {update,quack,get active(){return !!mode},get flying(){return mode==='fly'?p:null},
+ return {update,quack,hull,get active(){return !!mode},get flying(){return mode==='fly'?p:null},
    get muted(){return muted},set muted(value){muted=value},
    key(k){
      if(!mode&&((zone===0&&k==='p')||(zone===5&&(k==='b'||k==='e'))))begin()

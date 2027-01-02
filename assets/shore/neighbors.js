@@ -99,7 +99,7 @@ async function walker(scene,name,x,direction,z,speed,shadow){
  }
 }
 
-export function neighbors(scene,cam){
+export function neighbors(scene,cam,hands){
  const tex=document.createElement('canvas')
  tex.width=tex.height=64
  const ctx=tex.getContext('2d'),g=ctx.createRadialGradient(32,32,0,32,32,32)
@@ -184,6 +184,7 @@ export function neighbors(scene,cam){
      look.lookAt(target)
      cam.position.lerp(look.position,k)
      cam.quaternion.slerp(look.quaternion,k)
+     hands.wave(age)
    }
    hi.hidden=!porch||age<3.25||!people.some(available)
    reply.hidden=!porch||age>2.7

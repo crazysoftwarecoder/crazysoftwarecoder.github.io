@@ -235,9 +235,9 @@ function drinks(x,y,z){
  for(let i=0;i<2;i++){
    const start=root.children.length
    const h=y+.071,b=z-.139+i*.064
-   rod([x-.19,h,b],[x+.08,h,b+.092],.019,wrapper)
-   rod([x+.012,h,b+.069],[x+.043,h,b+.079],.02,brass)
-   rod([x+.023,h,b+.073],[x+.034,h,b+.077],.0205,rust)
+   rod([x-.19,h,b],[x+.08,h,b+.092],.012,wrapper)
+   rod([x+.012,h,b+.069],[x+.043,h,b+.079],.0128,brass)
+   rod([x+.023,h,b+.073],[x+.034,h,b+.077],.013,rust)
    movable("smoke",start,x+.08,h,b+.092)
  }
 }
