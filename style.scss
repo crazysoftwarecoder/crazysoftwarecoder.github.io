@@ -683,9 +683,20 @@ html.gorge-landscape .arc input{font-size:16px}
 .game-library h1 span, .game-library .games a::after { color: #ff5325; }
 .game-library .games { flex-direction: column; gap: 0; }
 .game-library .games a {
-  display: flex; align-items: center; justify-content: space-between;
+  display: grid; align-items: center;
+  grid-template-columns: 1.65fr 1fr auto; gap: 1.5rem;
   padding: 1.6rem 0; border-top: 1px solid var(--color-border);
-  font-size: clamp(24px, 4vw, 35px); letter-spacing: -.04em; color: var(--color-primary);
+  font-size: clamp(23px, 3vw, 28px); letter-spacing: -.04em; color: var(--color-primary);
 }
 .game-library .games a::after { content: "→"; }
 .game-library .games a:hover { color: var(--color-accent); }
+
+.game-library .games small {
+  font: 400 15px/1.45 var(--font-sans);
+  letter-spacing: normal;
+  color: var(--color-text-light);
+}
+@media (max-width: 760px) {
+  .game-library .games a { grid-template-columns: 1fr auto; gap: .4rem 1rem; }
+  .game-library .games a::after { grid-column: 2; grid-row: 1 / 3; }
+}
