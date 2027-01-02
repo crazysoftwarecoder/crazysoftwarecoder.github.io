@@ -84,6 +84,7 @@ function depart(){
 $('#skipRide').onclick=depart
 $('canvas').onclick=depart
 go.onclick=()=>{
+  if(state==='ready'||state==='done'||state==='wrecked')window.gtag?.('event','bmw_m4_start')
   if(state==='wrecked'){
     hood=0
     document.body.classList.remove('inside')
@@ -364,6 +365,7 @@ function frame(now){
     if(a.s>=lengthM){
       freezeStart=now
       freezeWidth=freezeHeight=0
+      window.gtag?.('event','bmw_m4_finish')
       menu(true)
       $('small').textContent='European delivery  /  Route complete'
       $('section').classList.add('arrival')

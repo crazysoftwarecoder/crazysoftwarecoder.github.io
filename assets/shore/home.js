@@ -1,4 +1,4 @@
-import {neighbors} from './neighbors.js'
+import {neighbors} from './neighbors.js?v=2'
 import {installWorldTaste} from './world-taste-hook.js'
 import {fireBowl} from './embers.js'
 import {daylight} from './daylight.js'
@@ -9,7 +9,7 @@ import {onLand} from './district.js?v=2'
 import {officeX,inOffice} from './office.js'
 import {pendants} from './breeze.js'
 import {soundscape} from './surf.js?v=2'
-import {rituals} from './rituals.js'
+import {rituals} from './rituals.js?v=2'
 import {finish,porchProbe} from './finish.js'
 import * as T from '../alps/three.module.min.js'
 import {house} from './house.js?v=3'
@@ -147,7 +147,10 @@ function advance(dt){
  feet.y=T.MathUtils.lerp(m.from.y,m.pos.y,height)+(m.mode==='swap'?.26*Math.sin(k*PI):-.043*Math.sin(k*PI))
  yaw=m.a+m.turn*k
  pitch=m.p+m.tilt*k-.099*Math.sin(k*PI)
- if(t===1)transition=null
+ if(t===1){
+   transition=null
+   if(m.mode==='sit'&&started)window.gtag?.('event','stillwater_sit')
+ }
 }
 function stand(){
  if(sitting){
@@ -300,6 +303,16 @@ installWorldTaste({
    return new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
  }
 })
+// One start per visit, on the first player input after the scene renders.
+let started=false
+function firstInput(e){
+ if(!epoch||started||!e.isTrusted||e.target.closest?.('a,dialog,#help'))return
+ if(e.type==='keydown'&&(e.metaKey||e.ctrlKey||e.altKey||!['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','e','t','r','y','enter',' '].includes(e.key.toLowerCase())))return
+ started=true
+ for(const type of ['pointerdown','keydown','wheel'])document.removeEventListener(type,firstInput,true)
+ window.gtag?.('event','stillwater_start')
+}
+for(const type of ['pointerdown','keydown','wheel'])document.addEventListener(type,firstInput,{capture:true,passive:true})
 function frame(ms){
  renderer.info.reset()
  const now=ms*.001,dt=Math.max(0,Math.min(now-lastT,.05))*timeScale

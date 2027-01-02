@@ -146,6 +146,7 @@ export function neighbors(scene,cam){
    if(!nearby.length){reply.textContent='Nobody within earshot';age=0;return}
    focus=choose(nearby)
    nearby.forEach(p=>p.greet())
+   window.gtag?.('event','stillwater_greet')
    age=0;reply.textContent='You: Hi!'
  }
  hi.onclick=greet

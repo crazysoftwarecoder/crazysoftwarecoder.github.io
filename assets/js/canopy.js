@@ -103,6 +103,7 @@ function finaleVoice(){
 }
 function stopPreview(){preview=false;el('sound').textContent='Preview score';mix()}
 function finishGame(state){
+ if(mode!==state)window.gtag?.('event',state==='win'?'canopy_rush_win':'canopy_rush_loss');
  mode=state;mix();
  if(state==='lost')fx('blast',.85,0,.5)
 }
@@ -941,6 +942,7 @@ function swimmer(){
 // The insertion happens in the level, after the briefing (even when skipped).
 const dropTicks=138;
 function deploy(){
+ window.gtag?.('event','canopy_rush_start');
  mode='run';stopPreview();p.drop=0;p.x=244;p.y=-4;p.ground=0;
 }
 function descend(){

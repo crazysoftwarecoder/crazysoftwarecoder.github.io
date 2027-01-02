@@ -37,6 +37,7 @@ export function rituals(scene,cam,props,radio,pilot,soundscape){
  function start(kind){
    if(active||!reach[kind])return
    active=reach[kind];elapsed=0
+   window.gtag?.('event',kind==='drink'?'stillwater_drink':'stillwater_cigar')
    if(kind==='smoke'){
      active.object.add(ember)
      ember.position.set(-.27,0,-.092)
