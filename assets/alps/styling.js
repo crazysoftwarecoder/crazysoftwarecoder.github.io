@@ -116,11 +116,11 @@ export function wardrobe([body,head,hair]){
         float fabric=1.-smoothstep(.065,.174,c.r-c.b);
         // Keep the scoop edge continuous across the overlapping neckline meshes.
         if(y>1.19 && y<1.43 && bindPoint.z<.0 && x<.116){
-          float edge=1.269+.079*pow(x/.11,1.43);
+          float edge=1.269+.079*pow(x/.11,1.52);
           float rim=smoothstep(edge-.0015,edge+.0015,y);
-          float blend=(1.-smoothstep(.072,.115,x))*(1.-smoothstep(1.395,1.43,y));
+          float blend=(1.-smoothstep(.092,.115,x))*(1.-smoothstep(1.395,1.43,y));
           float shade=exp(-pow(x/.012,2.))*(1.-smoothstep(1.287,1.345,y));
-          vec3 neckline=skin*(.98+.08*grain)*(1.-.56*shade);
+          vec3 neckline=skin*(1.01+.018*grain)*(1.-.56*shade);
           c=mix(c,neckline,blend*rim);
           fabric=mix(fabric,1.-rim,blend);
         }
@@ -137,6 +137,11 @@ export function wardrobe([body,head,hair]){
       float dew=humidity(region*76.);
       float film=.5+.25*sin(y*47.+x*14.)+.25*cos(x*59.-bindPoint.z*19.);
       diffuseColor.rgb=c*mix(vec3(1.),vec3(1.06,.975,.94)+.085*dew,exposed);
+    `).replace('#include <normal_fragment_begin>',`
+      #include <normal_fragment_begin>
+      // The overlapping neckline shares an outward fitted normal even
+      // where a triangle of the inner lining is visible through the seam.
+      if(!gl_FrontFacing&&front>.85&&x<.105&&y>1.24&&y<1.34)normal=-normal;
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
       roughnessFactor=mix(roughnessFactor,.49-.105*film-.115*dew,exposed);

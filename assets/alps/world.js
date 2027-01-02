@@ -1,7 +1,7 @@
-import {duration as photoDuration} from './photo.js'
+import {duration as photoDuration,photoClock} from './photo.js?v=return1'
 import {cloudVolume,mistGLSL} from './clouds.js'
 import {wetPass} from './wet.js'
-import {occupants} from './passenger.js?v=portrait17'
+import {occupants} from './passenger.js?v=return1'
 import {motorists} from './motorists.js'
 import {flight} from "./flight.js"
 import {horizonGLSL} from './horizon.js'
@@ -19,7 +19,7 @@ import {chalet} from './chalet.js'
 import {geology} from './geology.js?v=alpine2'
 import {forest} from './forest.js?v=gallery1'
 import * as T from './three.module.min.js'
-import {buildM4} from './m4.js?v=portrait17'
+import {buildM4} from './m4.js?v=return1'
 import {curvature,snow,bank,heading,elevation,grade,clamp,lengthM} from './physics.js'
 const {sin,cos,abs,PI,max,min,floor}=Math
 const points=[new T.Vector3()]
@@ -791,9 +791,9 @@ export async function world(canvas){
         camera.lookAt(point(s+2+.94*close,a.x+.13*close,.928+(tall?.37:.61)*close))
         camera.fov=T.MathUtils.lerp(camera.fov,Math.max(21.5,2*Math.atan((tall?.33:.357)/camera.aspect)*180/PI),close)
       }
-      const photo=a.photoTime||0
-      if(photo>0&&photo<photoDuration){
-        const move=T.MathUtils.smoothstep(photo,.72,2.53)*(1-T.MathUtils.smoothstep(photo,4.35,photoDuration))
+      const photo=photoClock(a)
+      if(photo>0&&photo<photoDuration+1.65){
+        const move=T.MathUtils.smoothstep(photo,.72,2.53)*(1-T.MathUtils.smoothstep(photo,photoDuration,photoDuration+1.65))
         const handoff=T.MathUtils.smoothstep(photo,0,.53)*(1-T.MathUtils.smoothstep(photo,.74,1.67))
         camera.position.lerp(point(s+5.28,a.x+.27,1.54),handoff)
         camera.position.lerp(point(s+6.54,a.x-.20,1.65),move)

@@ -1,9 +1,9 @@
-import {advanceIntro} from './photo.js'
+import {advanceIntro} from './photo.js?v=return1'
 import {radio} from './radio.js'
 import {newTraffic,advanceTraffic} from './traffic.js'
 import {tour} from './tour.js'
 import {createSound} from './sound.js?v=gallery1'
-import {world} from './world.js?v=portrait17'
+import {world} from './world.js?v=return1'
 import {step,createCar,lengthM,curvature,snow,grade} from './physics.js'
 const $=s=>document.querySelector(s)
 function startCar(){return {...createCar(),traffic:newTraffic()}}

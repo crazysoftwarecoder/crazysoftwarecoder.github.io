@@ -8,7 +8,7 @@ const loading=document.querySelector('#loading')
 try {
 const [T,{model:loadRider},{flowingHair}]=await Promise.all([
   import('./three.module.min.js'),
-  import('./passenger.js?v=portrait17'),
+  import('./passenger.js?v=return1'),
   import('./hair.js?v=portrait17')
 ])
 const s=new T.Scene(),c=new T.PerspectiveCamera(37,1,.01,10),r=new T.WebGLRenderer({alpha:true,antialias:true})

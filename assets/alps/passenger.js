@@ -1,7 +1,7 @@
 import {portrait} from './lena.js?v=portrait17'
 import {surfaceDetail,jacket} from './portrait.js'
 import {refine} from './refine.js'
-import {wardrobe} from './styling.js?v=fit1'
+import {wardrobe} from './styling.js?v=fit2'
 // Adapted Microsoft Rocketbox, Male_Adult_07 and Female_Party_01.
 // https://github.com/microsoft/Microsoft-Rocketbox (see rocketbox-license.txt)
 // Blender world-space bind positions and UVs are stored in ten-thousandths.
@@ -212,22 +212,74 @@ function shapeRider(geo){
       const lumbar=.108-.32*(y-1.083)+3.8*(y-1.083)**2-3.72*x*x
       p.setZ(i,z+seat*(curve-z)*.94+waist*(lumbar-z))
     }else if(y>1.155&&y<1.39){
-      const panel=ramp(-z,.035,.119)*(1-ramp(x,.092,.152))
-      // Match the upper slope to the lower elliptical arc at its apex.
-      const h=y-1.235
-      const contour=h<0 ? .112+.087*Math.sqrt(Math.max(0,1-(h/.066)**2))
-        : .199-7.8*h*h+13*h*h*h
-      const weight=ramp(y,1.169,1.18)*(1-ramp(y,1.319,1.359))
-      const target=-contour+5.9*(x-.064)**2
-      const fold=bell(x/.019)*ramp(y,1.212,1.283)*(1-ramp(y,1.31,1.363))
-      const surface=z+panel*(weight*(target-z)*.91+.012*fold)
-      // Compress projection beyond the ribcage, tapering into the straps and hem.
-      const fit=ramp(y,1.155,1.194)*(1-ramp(y,1.32,1.39))
-      const depth=Math.max(0,-surface-.078)
-      const taper=fit*ramp(-z,.005,.08)*(1-ramp(x,.135,.185))
-      p.setX(i,p.getX(i)*(1-.075*taper))
-      p.setZ(i,surface+.51*fit*depth*ramp(depth,0,.035))
+      // Fit the fabric over two rounded volumes. A softer upper slope
+      // runs into the straps while the underside curves into the ribcage.
+      const h=y-1.238
+      const u=(Math.sqrt(x*x+.000165)-.066)/.096
+      const v=h/(h<0?.064:.099)
+      const fullness=Math.exp(-.89*(u*u+v*v))
+      const rib=.087-1.19*x*x+.048*h
+      const fold=.010*bell(x/.022)*bell((y-1.284)/.052)
+      const projection=rib+.064*fullness-fold
+      const front=ramp(-z,.014,.082)*(1-ramp(x,.125,.178))
+      const fit=ramp(y,1.155,1.197)*(1-ramp(y,1.282,1.37))
+      const weight=fit*front
+      const side=ramp(x,.09,.15)*(1-bell((y-1.248)/.057))
+      p.setX(i,p.getX(i)*(1-weight*(.082+.085*side)))
+      p.setZ(i,T.MathUtils.lerp(z,-projection,weight*.83))
     }
   }
+  relaxTop(geo)
   geo.computeVertexNormals()
+  // Blend across the separate fabric panels with the tangent of the fitted
+  // surface. Fade into the original normals at the straps, hem and sides.
+  const normals=geo.attributes.normal,n=new T.Vector3(),fitted=new T.Vector3()
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+    if(y<1.15||y>1.37||Math.abs(x)>.17||z>-.025)continue
+    const mix=ramp(y,1.15,1.2)*(1-ramp(y,1.31,1.37))*
+      (1-ramp(Math.abs(x),.109,.17))*ramp(-z,.025,.089)
+    const r=Math.sqrt(x*x+.000165),h=y-1.238,b=h<0?.064:.099
+    const f=.064*Math.exp(-.89*(((r-.061)/.088)**2+(h/b)**2))
+    fitted.set(2.38*x+1.78*f*(r-.061)*x/(r*.088**2),1.78*f*h/(b*b)-.048,-1).normalize()
+    n.fromBufferAttribute(normals,i).lerp(fitted,.98*mix).normalize()
+    normals.setXYZ(i,n.x,n.y,n.z)
+  }
+}
+
+// Smooth the underlying triangle rings once at load time. Coincident vertices
+// on different UV islands share a position but keep their own texture data.
+function relaxTop(geo){
+  const p=geo.attributes.position,idx=geo.index.array
+  const groups=new Map(),lookup=new Map()
+  const {start,count}=geo.groups[0]
+  const ramp=T.MathUtils.smoothstep
+  for(let j=start;j<start+count;j++){
+    const i=idx[j]
+    if(lookup.has(i))continue
+    const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+    if(y<1.09||y>1.45||Math.abs(x)>.24||z>.085)continue
+    const key=[x,y,z].map(v=>Math.round(v*100000)).join(',')
+    if(!groups.has(key)){
+      const upper=T.MathUtils.lerp(ramp(y,1.226,1.26),ramp(y,1.3,1.36),ramp(Math.abs(x),.11,.135))
+      const weight=.62*ramp(y,1.142,1.19)*(1-upper)*
+        (1-ramp(Math.abs(x),.145,.19))*(1-ramp(z,-.055,.023))
+      groups.set(key,{pos:new T.Vector3(x,y,z),next:new T.Vector3(),neighbors:new Set(),weight})
+    }
+    lookup.set(i,groups.get(key))
+  }
+  for(let j=start;j<start+count;j+=3)for(let k=0;k<3;k++){
+    const a=lookup.get(idx[j+k]),b=lookup.get(idx[j+(k+1)%3])
+    if(a&&b&&a!==b){a.neighbors.add(b);b.neighbors.add(a)}
+  }
+  const active=[...groups.values()].filter(g=>g.weight&&g.neighbors.size)
+  for(let pass=0;pass<4;pass++){
+    for(const g of active){
+      g.next.set(0,0,0)
+      for(const n of g.neighbors)g.next.add(n.pos)
+      g.next.divideScalar(g.neighbors.size)
+    }
+    for(const g of active)g.pos.lerp(g.next,g.weight)
+  }
+  for(const [i,{pos}] of lookup)p.setXYZ(i,pos.x,pos.y,pos.z)
 }

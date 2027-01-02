@@ -1,4 +1,4 @@
-import {duration as photoDuration} from './photo.js'
+import {duration as photoDuration,photoClock} from './photo.js?v=return1'
 import {flowingHair} from './hair.js?v=portrait17'
 import * as walks from './walk.js'
 import * as T from './three.module.min.js'
@@ -150,8 +150,10 @@ export function boarding(body,side,{mesh,rest,joint,expression,animateHead},sunD
   })
   // The first half of the shot uses negative time, meeting the original
   // boarding pose at zero. Both feet use fixed world-space plant points.
-  const approach=curve([[0,.227,.909,-2.94],[.2,1.06,.91,-2.74],[.35,1.37,.91,-2.28],
-    [.72,1.41,.91,-.53],[.935,1.37,.91,.4],[1,1.2,.91,.54]])
+  const approach=female?curve([[0,.227,.909,-2.94],[.2,1.06,.91,-2.74],[.35,1.37,.91,-2.28],
+    [.72,1.41,.91,-.53],[.935,1.37,.91,.4],[1,1.2,.91,.54]]):
+    curve([[0,.887,.909,-4.76],[.19,1.28,.91,-3.76],[.34,1.42,.91,-2.91],
+      [.72,1.41,.91,-.84],[.935,1.37,.91,.4],[1,1.2,.91,.54]])
   // Match clip distance to the curved route instead of advancing by the
   // animation clock. Each rig keeps its own proportions and cadence.
   const clip=female?walks.rider:walks.driver
@@ -220,15 +222,19 @@ export function boarding(body,side,{mesh,rest,joint,expression,animateHead},sunD
     oval(phone,cloth(0xffedcf),.002,.065,-.006,.004,.004,.001)
   }
   function approachYaw(u){
-    return .19-1.63*ease(u,0,.14)-1.7*ease(u,.15,.38)-1.823*ease(u,.8,1)
+    if(!female)return .19+.81*ease(u,0,.12)-.35*ease(u,.13,.34)-1.82*ease(u,.8,1)
+    return .19-1.41*ease(u,.16,.38)-1.82*ease(u,.8,1)
   }
   // Each footprint owns a heading. Pivot only while the sole is in the air.
-  const strides=9
+  const strides=9,angleToCar=2.68
   function plant(step,sign){
     if(step>=strides)return {at:feet[sign===1?1:0](0),yaw:approachYaw(1)}
     const u=clamp((step-.5)/strides,0,1)
     const yaw=approachYaw(u)
-    const at=approach(u).add(xyz(.102*sign*cos(yaw),0,-sign*.102*sin(yaw))).setY(.088)
+    // Start his support foot exactly where the final portrait planted it.
+    const heading=female?yaw:yaw+angleToCar-.19
+    const width=!female&&u===0?.113:.102
+    const at=approach(u).add(xyz(width*sign*cos(heading),0,-sign*width*sin(heading))).setY(.088)
     return {at,yaw}
   }
   const prints=limbs.map(({sign})=>Array.from({length:strides+4},(_,i)=>plant(i-1,sign)))
@@ -250,26 +256,27 @@ export function boarding(body,side,{mesh,rest,joint,expression,animateHead},sunD
       female?-.05+.16*sin(clock*.77)+.06*sin(clock*1.76):.27*steer-.075*a.yaw,
       -a.roll*.58+lean,'YXZ'))
     const t=Math.max(0,progress),q=1+Math.min(0,progress)
-    const photo=a.photoTime||0
+    const photo=mode==='enter'?photoClock(a):0
     const passing=ease(photo,0,.66)
-    const reset=ease(photo,4.38,photoDuration)
+    const reset=ease(photo,photoDuration,photoDuration+.48)
     const posing=passing*(1-reset)
-    const turn=ease(photo,.84,2.13)*(1-ease(photo,4.6,5.99))
+    const turn=ease(photo,.84,2.13)
     const second=ease(photo,3.22,3.85)
     const pivotWeight=female?posing*second:0
-    const raise=ease(photo,1.85,2.69)*(1-ease(photo,4.22,4.78))
-    // Four alternating steps to the shooting mark, then retrace them.
-    const travel=photo>=photoDuration?0:4*(clamp((photo-.87)/1.76,0,1)-clamp((photo-4.36)/1.74,0,1))
-    const retreat=travel/4
-    const angleToCar=2.68
+    const raise=ease(photo,1.85,2.69)*(1-ease(photo,photoDuration,photoDuration+.35))
+    // Four steps to the shooting mark. The driver route begins there.
+    const travel=4*clamp((photo-.87)/1.76,0,1)
+    const markWeight=travel/4
     const handed=photo>=.68
-    const walk=clamp((q-(female?.344:.305))/(female?.656:.695),0,1)
+    const pivot=female?ease(photo,photoDuration,photoDuration+.4):0
+    const start=female?.376:.31
+    const walk=clamp((q-start)/(1-start),0,1)
     const step=walk*strides,phase=step*PI
     const pose=(1-ease(q,.306,.433))*(1-passing),join=1-ease(walk,.89,1)
     const gait=ease(walk,0,.12)*(1-ease(walk,.85,1))
     const change=ease(q,.164,.245)
     const seatedWeight=ease(t,.84,1)
-    phone.visible=mode==='enter'&&(female?!handed:handed&&photo<5.26)
+    phone.visible=mode==='enter'&&(female?!handed:handed&&photo<4.52)
     const hip=hips(t),top=neck(t)
     // After climbing out, step away from the doors. Undo the wrecked
     // chassis tilt progressively as weight transfers onto the road.
@@ -355,8 +362,8 @@ export function boarding(body,side,{mesh,rest,joint,expression,animateHead},sunD
       hip.lerp(xyz(1.61,.91+.014*sin(stepOut*PI*3),-.46),stepOut)
       top.lerp(xyz(1.61-.04*react,1.49+.007*sin(after*4),-.51-.036*react),stepOut)
     }
-    const portraitYaw=female?posing*(.25+.92*second):turn*(angleToCar-.19)
-    const yaw=portraitYaw+(stepOut?1.32-.39*stepOut:join?approachYaw(walk)+PI*2:
+    const portraitYaw=female?passing*(.25+.92*second)+3.19*pivot:turn*(angleToCar-.19)
+    const yaw=(stepOut?1.32-.39*stepOut:join?portraitYaw+approachYaw(walk)+PI*2:
       1.32*(1-ease(t,.09,.24))+.76*(ease(t,.29,.42)-ease(t,.45,.64))-.41*(ease(t,.61,.74)-ease(t,.76,.955)))
     const facing=new T.Quaternion().setFromAxisAngle(up,yaw*side)
     const twist=.105*cos(phase)*gait
@@ -369,7 +376,7 @@ export function boarding(body,side,{mesh,rest,joint,expression,animateHead},sunD
       center.y+=pose*(.006*sin(q*22)+.008)
       if(female)center.x+=posing*(.039-.052*second)
       else{
-        center.addScaledVector(offset,retreat)
+        center.addScaledVector(offset,markWeight-1)
         center.y-=.027*Math.sin(travel*PI)**2
       }
       hip.lerp(center,join)
@@ -399,17 +406,17 @@ export function boarding(body,side,{mesh,rest,joint,expression,animateHead},sunD
           planted.lerp(approach(0).setY(.088).add(xyz(.094*sign,0,.067*sign).applyQuaternion(facing)),pivot)
           planted.y+=.028*sin(PI*pivot)
         }
-        if(!female&&travel>0){
+        if(!female&&walk===0){
           const advance=index?ease(travel,1,2)*.625+ease(travel,3,4)*.375:ease(travel,0,1)*.375+ease(travel,2,3)*.625
           const pivot=index?ease(travel,1,2):ease(travel,0,1)
           const strideAngle=.19+pivot*(angleToCar-.19)
-          planted.copy(approach(0)).setY(.088).addScaledVector(offset,advance)
+          planted.copy(approach(0)).setY(.088).addScaledVector(offset,advance-1)
           planted.add(xyz(.113*sign*cos(strideAngle),0,-.113*sign*sin(strideAngle)))
           planted.y+=.082*Math.abs(sin(PI*travel))*(Math.floor(travel)%2===index?1:0)
           angle=strideAngle
         }
         foot.lerp(planted,join)
-        if(female||!travel)angle+=join*(2*PI+from.yaw+(to.yaw-from.yaw)*swing-angle)+.97*pivotWeight
+        if(female||walk>0)angle+=join*(2*PI+portraitYaw+from.yaw+(to.yaw-from.yaw)*swing-angle)
       }
       if(stepOut){
         // Three short steps clear the open door. The inside foot supports
@@ -461,7 +468,7 @@ export function boarding(body,side,{mesh,rest,joint,expression,animateHead},sunD
       head.rotation.z=side*(.076+.105*change)*pose
       head.rotation.x+=pose*.037*sin(22*q+side)+posing*.024*sin(4*photo+side)
       if(posing){
-        const gaze=female?.51+.056*second:-.44-(angleToCar-.44)*turn
+        const gaze=female?.51+.056*second+4.03*ease(photo,photoDuration,photoDuration+.36):-.44-(angleToCar-.44)*turn
         const delta=gaze-head.rotation.y
         head.rotation.y+=Math.atan2(sin(delta),cos(delta))*posing
         head.rotation.x+=posing*(female?.086-.051*second:-.33+.30*raise)
@@ -519,15 +526,15 @@ export function boarding(body,side,{mesh,rest,joint,expression,animateHead},sunD
             hand.lerp(hip.clone().add(xyz(.254,-.119,.154).applyQuaternion(facing)),second)
             goal.lerp(hand,ease(photo,.69,1.43))
           }else goal.lerp(hip.clone().add(xyz(-.267,-.132,-.076).applyQuaternion(facing)),posing)
-          goal.lerp(hip.clone().add(new T.Vector3(sign*.25,-.123,-.056)),reset)
+          goal.lerp(hip.clone().add(xyz(sign*.25,-.123,-.056).applyQuaternion(facing)),reset)
         }else{
           const palm=top.clone().add(xyz(.085*sign,-.345+.35*raise,-.30-.13*raise).applyQuaternion(facing))
           if(sign<0){
             goal.lerp(meet.clone().add(new T.Vector3(-.004,-.055,.012)),ease(photo,.14,.66))
             goal.lerp(palm,ease(photo,.76,1.22))
-            goal.lerp(hip.clone().add(xyz(-.17,-.04,-.015)),ease(photo,4.4,5.25))
+            goal.lerp(hip.clone().add(xyz(-.17,-.04,-.015)),ease(photo,4.21,4.52))
           }else goal.lerp(palm,raise)
-          goal.lerp(hip.clone().add(xyz(sign*.25,-.123,-.056)),reset)
+          goal.lerp(hip.clone().add(xyz(sign*.25,-.123,-.056).applyQuaternion(facing)),reset)
         }
       }
       const lift=sign>0?react:ease(after,.68,1.5)
