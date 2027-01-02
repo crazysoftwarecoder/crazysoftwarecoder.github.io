@@ -1,7 +1,8 @@
 // SI units. Station s is distance along the centerline, x is positive right.
 const {abs,atan,cos,sin,tanh,min,max,exp,sign}=Math
 export const clamp=(v,l,h)=>max(l,min(v,h))
-export const lengthM=4200
+export const lengthM=5600
+export const sprintStart=4130
 
 // Each tangent change eases into and out of a curve. Long straights between
 // the traverses leave room for braking before the tighter switchbacks.
@@ -11,7 +12,7 @@ const bearings=[
   [1544,-.96],[1676,.84],[1825,.36],[1978,-.56],[2092,-.32],[2230,.64],
   [2378,.08],[2504,-.82],[2620,-1.03],[2724,1.05],[2854,.94],[2958,-.99],
   [3075,-1.03],[3181,.91],[3310,.8],[3435,-.69],[3550,-.28],[3685,.38],
-  [3830,.12],[3985,-.4],[4130,.03],[4200,.03]
+  [3830,.12],[3985,-.4],[sprintStart,.03],[lengthM,.03]
 ]
 function smooth(t){
   t=clamp(t,0,1)

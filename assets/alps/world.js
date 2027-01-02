@@ -14,18 +14,18 @@ import {gallery} from './gallery.js?v=storm1'
 import {entrance,exit,bay} from './route.js'
 import {pass} from './pass.js?v=gallery1'
 import {tireWake} from './wake.js'
-import {interior,rearView} from './interior.js?v=storm1'
+import {interior,rearView} from './interior.js?v=sprint1'
 import {optics} from "./optics.js?v=storm1"
 import {sanctuary,plantBank,chapel} from './sanctuary.js'
 import {lakeside} from "./lakeside.js?v=gallery1"
 import {reflections} from './reflections.js?v=storm1'
-import {alpineLake} from './lake.js?v=storm1'
+import {alpineLake} from './lake.js?v=sprint1'
 import {chalet} from './chalet.js'
 import {geology} from './geology.js?v=alpine2'
 import {forest} from './forest.js?v=gallery1'
 import * as T from './three.module.min.js'
 import {buildM4} from './m4.js?v=storm1'
-import {curvature,snow,bank,heading,elevation,grade,clamp,lengthM} from './physics.js'
+import {curvature,snow,bank,heading,elevation,grade,clamp,lengthM} from './physics.js?v=sprint1'
 const {sin,cos,abs,PI,max,min,floor}=Math
 const points=[new T.Vector3()]
 for(let i=1;i<=lengthM+700;i++){
@@ -304,7 +304,7 @@ export async function world(canvas){
     const winter=snow(start+40)>.48
     const upland=ridge(start+40)>.5
     const retainingWall=upland&&sin(start/178)>.015
-    const village=!winter&&!upland&&(sin((start+35)/46)>.42||start>=4080||start===0)
+    const village=!winter&&!upland&&(sin((start+35)/46)>.42||start>=lengthM-120||start===0)
     const yard=(s,x)=>village&&abs(s-start-35)<9&&x< -6&&x> -23
     const batches=new Map()
     // Continue the shelf to the waterline. Widen out in world X only, so
@@ -381,7 +381,8 @@ export async function world(canvas){
       mesh.userData.solidBarrier=m===steel||m===barrier||m===masonry
       root.add(mesh)
     }
-    if(start===4160){
+    const signStation=lengthM-6
+    if(start<=signStation&&signStation<end){
       const label=document.createElement('canvas')
       label.width=1024
       label.height=384
@@ -399,11 +400,11 @@ export async function world(canvas){
       const map=new T.CanvasTexture(label)
       map.colorSpace=T.SRGBColorSpace
       const board=new T.Mesh(new T.BoxGeometry(2.55,.96,.065),solid(0xffffff,{map}))
-      board.position.copy(point(4194,5.97,2.03))
-      board.rotation.y=-heading(4194)-.13
+      board.position.copy(point(signStation,5.97,2.03))
+      board.rotation.y=-heading(signStation)-.13
       board.castShadow=true
       root.add(board)
-      for(const x of [5.13,6.81])item(cube,steel,point(4194,x,.89),.081,2.67,.081)
+      for(const x of [5.13,6.81])item(cube,steel,point(signStation,x,.89),.081,2.67,.081)
     }
     strip([[-4,0],[4,0]],tar,8)
     if(snow(start+40)>.05){

@@ -1,3 +1,4 @@
+import {lengthM} from './physics.js?v=sprint1'
 import {lakeGrid,waterUniforms} from './waves.js'
 import {horizonGLSL} from './horizon.js'
 import * as T from './three.module.min.js'
@@ -5,12 +6,12 @@ import * as T from './three.module.min.js'
 // Index the bank by world Z, independent of camera movement. The centreline
 // never doubles back. Interpolate manually to avoid float filtering extensions.
 function shoreline(point){
-  const n=2048
+  const n=4096
   const data=new Float32Array(n)
   let a=point(-70,12.7),b=point(-69,12.7),s=-69
   for(let i=0;i<n;i++){
     const z=50-2*i
-    while(b.z>z&&s<4650){a=b;b=point(++s,12.7)}
+    while(b.z>z&&s<lengthM+450){a=b;b=point(++s,12.7)}
     data[i]=T.MathUtils.lerp(a.x,b.x,T.MathUtils.clamp((a.z-z)/(a.z-b.z),0,1))
   }
   const tex=new T.DataTexture(data,n,1,T.RedFormat,T.FloatType)
@@ -106,9 +107,9 @@ export function alpineLake(renderer,scene,panorama,mobile,point,island,wakes){
             froth+=wake*(.13+.11*wavefront+.13*a.z);
           }
         }
-        float index=clamp((50.-p.y)*.5,0.,2046.);
-        float col=(floor(index)+.5)/2048.;
-        float bank=mix(texture2D(coast,vec2(col,.5)).r,texture2D(coast,vec2(col+1./2048.,.5)).r,fract(index));
+        float index=clamp((50.-p.y)*.5,0.,4094.);
+        float col=(floor(index)+.5)/4096.;
+        float bank=mix(texture2D(coast,vec2(col,.5)).r,texture2D(coast,vec2(col+1./4096.,.5)).r,fract(index));
         vec2 local=(islandLocal*vec4(pos,1.)).xz;
         float beach=min(p.x-bank,17.*(length(local/vec2(15.,23.))-1.));
         float depth=smoothstep(0.,24.,beach+3.*wind.x);

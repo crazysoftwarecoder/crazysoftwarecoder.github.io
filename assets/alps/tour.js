@@ -1,5 +1,5 @@
 import {gauge} from './gauge.js'
-import {heading,elevation,lengthM} from './physics.js'
+import {heading,elevation,lengthM} from './physics.js?v=sprint1'
 
 export function tour(){
   const tach=gauge(document.querySelector('footer'))

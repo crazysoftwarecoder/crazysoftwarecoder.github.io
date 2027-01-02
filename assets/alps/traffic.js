@@ -1,4 +1,4 @@
-import {clamp,curvature,lengthM,snow} from './physics.js'
+import {clamp,curvature,snow,sprintStart} from './physics.js?v=sprint1'
 
 export function newTraffic(){
   const cars=[]
@@ -19,8 +19,12 @@ export function advanceTraffic(a,dt){
   function hit(force,zone){
     if(force>impact){impact=force;a.struck=zone}
   }
+  // Retire outbound traffic only beyond the 275 m visible range.
+  for(let i=cars.length-1;i>=0;i--){
+    const c=cars[i]
+    if(c.dir===1&&c.s>=sprintStart-300&&c.s-a.s>280)cars.splice(i,1)
+  }
   for(const c of cars){
-    if(c.s>lengthM+120&&c.dir>0)continue
     if(c.s< -56&&c.dir<0){
       c.s=Math.max(...cars.filter(b=>b.dir<0).map(b=>b.s))+255
       c.avoid=0
@@ -29,6 +33,9 @@ export function advanceTraffic(a,dt){
     if(Math.abs(gap)>7||Math.abs(a.x-c.x)>2.45)c.touching=false
     const curve=Math.abs(curvature(c.s+19*c.dir))
     let target=Math.min(c.cruise,Math.sqrt((4.3-1.2*snow(c.s))/Math.max(.001,curve)))
+    // Visible lead cars accelerate away as they exit the final bend.
+    const departing=c.dir===1&&c.s>=sprintStart&&gap>0
+    if(departing)target=70
     // A slower vehicle behind the player leaves a braking gap.
     if(c.dir===1&&gap<0&&a.x>-.25)target=Math.min(target,Math.max(0,(-gap-7)*.62))
     for(const b of cars){
@@ -44,7 +51,7 @@ export function advanceTraffic(a,dt){
     c.x+=dx*dt
     c.turn=Math.atan2(dx,Math.max(8,c.v))
     c.braking=c.v>target+.45
-    c.v+=clamp(target-c.v,-5.4*dt,2*dt)
+    c.v+=clamp(target-c.v,-5.4*dt,(departing?7:2)*dt)
     c.s+=c.dir*c.v*dt
     c.spin+=c.v*dt/.321
     const width=1.88+1.44*Math.abs(Math.sin(a.angle))

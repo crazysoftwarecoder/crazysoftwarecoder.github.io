@@ -1,7 +1,7 @@
 import {pane,surround} from './windscreen.js'
 import * as T from './three.module.min.js'
 import {steeringWheel} from './wheel.js'
-import {cluster} from './cluster.js'
+import {cluster} from './cluster.js?v=sprint1'
 import {gloves} from './gloves.js'
 
 function grain(){

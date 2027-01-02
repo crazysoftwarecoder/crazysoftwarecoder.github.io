@@ -1,11 +1,11 @@
 import {preview as showDrive} from './showcase.js?v=storm1'
 import {advanceIntro} from './photo.js?v=return1'
 import {radio} from './radio.js'
-import {newTraffic,advanceTraffic} from './traffic.js'
-import {tour} from './tour.js'
+import {newTraffic,advanceTraffic} from './traffic.js?v=sprint1'
+import {tour} from './tour.js?v=sprint1'
 import {createSound} from './sound.js?v=arrival1'
-import {world} from './world.js?v=arrival1'
-import {step,createCar,lengthM,curvature,snow,grade} from './physics.js'
+import {world} from './world.js?v=sprint1'
+import {step,createCar,lengthM,sprintStart,curvature,snow,grade} from './physics.js?v=sprint1'
 const $=s=>document.querySelector(s)
 function startCar(){return {...createCar(),traffic:newTraffic()}}
 let hood=0,a=startCar(),state='ready',render
@@ -61,8 +61,8 @@ function menu(done=false){
   let result=(a.s/1000).toFixed(2)+' km   ·   '+clock(total)+(hits?'   ·   '+hits+' contact'+(hits===1?'':'s')+' (+'+penalty+' s)':'   ·   Clean drive')
   if(done&&!hits){
     try{
-      const best=Number(localStorage.getItem('alpine.clean.v1'))||Infinity
-      if(total<best)localStorage.setItem('alpine.clean.v1',String(total))
+      const best=Number(localStorage.getItem('alpine.clean.5600'))||Infinity
+      if(total<best)localStorage.setItem('alpine.clean.5600',String(total))
       result+=total<best?'   ·   New clean record':'   ·   Best '+clock(best)
     }catch{}
   }
@@ -420,7 +420,8 @@ function frame(now){
     const bend=activeTurn?.k||0
     const recommended=activeTurn?.speed||130
     const cue=$('#cue')
-    cue.textContent=a.time-lastHit<1.1?impactLabel:a.s>4100?'Finish  '+Math.ceil(lengthM-a.s)+' m':
+    cue.textContent=a.time-lastHit<1.1?impactLabel:a.s>lengthM-500?'Finish  '+Math.ceil(lengthM-a.s)+' m':
+      a.s>=sprintStart?'Final straight':
       Math.abs(bend)>.012?(bend<0?'↰ LEFT   ':'↱ RIGHT   ')+recommended+' km/h':Math.abs(gradePct)>3?(gradePct>0?'Climb  ':'Descent  ')+Math.abs(gradePct)+'%':''
     cue.classList.toggle('warn',a.v*3.6>recommended+7&&Math.abs(bend)>.012)
 
