@@ -1,3 +1,4 @@
+import {neighbors} from './neighbors.js'
 import {installWorldTaste} from './world-taste-hook.js'
 import {fireBowl} from './embers.js'
 import {daylight} from './daylight.js'
@@ -38,6 +39,7 @@ const blades=lawn(scene)
 const drive=traffic(scene),fire=fireBowl(scene)
 const indirect=daylight(scene)
 const actions=rituals(scene,cam,props,radio,pilot,soundscape)
+const locals=neighbors(scene,cam)
 let transition=null
 const deskSeats=seats.filter(s=>s.office)
 const sway=pendants(scene,anchors)
@@ -72,6 +74,8 @@ function resize(){
 }
 resize();addEventListener('resize',resize)
 function wake(){lastAction=performance.now();document.body.classList.remove('quiet')}
+// Keep the controls visible while a seated visitor uses a touch action.
+document.addEventListener('pointerdown',wake,true)
 function goto(i){
  index=(i+locations.length)%locations.length
  const [name,x,y,z,a,p]=locations[index]
@@ -241,6 +245,7 @@ document.onkeydown=e=>{
  const k=e.key.toLowerCase()
  if(!e.repeat){
   actions.key(k)
+  if(k==='y')locals.greet()
   if(k==='e')sit()
   if(k==='c')switchChair()
   if(k==='f')$('full').click()
@@ -262,21 +267,9 @@ $('close').onclick=()=>dialog.close()
 function panel(title,body){
  keys.clear();target=null;dialog.querySelector('h2').textContent=title
  $('content').innerHTML=body
- $('content').querySelectorAll('[data-id]').forEach(b=>{
-  b.onclick=()=>goto(Number(b.dataset.id))
-  b.onkeydown=e=>{if(e.key==='Enter')b.click()}
- })
  dialog.showModal()
 }
-$('places').onclick=$('location').onclick=()=>panel('Places',locations.map(([name],i)=>
- '<button data-id="'+i+'" class="'+(i===index?'active':'')+'">'+name+'<span>↗</span></button>').join(''))
-$('plans').onclick=()=>{
- const zones=[[0,18,40,258,54],[8,18,94,90,108],[2,108,94,70,108],[1,178,94,98,108],[7,18,237,92,40],[5,110,237,94,40],[12,204,237,92,40],[6,18,277,278,34],[3,18,311,137,40],[4,155,311,141,40],[9,18,351,278,42],[10,18,393,144,40],[11,162,393,134,40],[13,18,433,278,36]]
- panel('Floor plan','<svg viewBox="0 0 316 488"><text x="18" y="28">UPSTAIRS</text><text x="18" y="227">GROUND</text>'+
- zones.map(([i,x,y,w,h])=>'<g role="button" tabindex="0" data-id="'+i+'"><rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'"/><text text-anchor="middle" x="'+(x+w/2)+'" y="'+(y+h/2+4)+'">'+locations[i][0]+'</text></g>').join('')+
- '<path stroke="#876" d="M277 47h21v143h-21zM287 70v93l-5-9m5 9 5-9"/></svg>')
-}
-$('help').onclick=()=>panel('Take your time','<p>Drag to look around. Click or tap a clear spot on the floor to walk there. On a keyboard use WASD or the arrow keys, and hold Shift to walk faster. Scroll to zoom.</p><p>Choose Coast flight in Places for an orbit over the neighborhood. Land returns you to the backyard.</p><p>Follow the porch to the outside stairs, or choose a spot in Places. Use the joystick on touchscreens.</p><p><b>E</b> &nbsp; Sit in the nearest seat or stand<br><b>G</b> &nbsp; Sip a drink within reach<br><b>H</b> &nbsp; Smoke a nearby cigar<br><b>R</b> &nbsp; Toggle the living-room jazz radio<br><b>C</b> &nbsp; Switch office chairs<br><b>T</b> &nbsp; Day or dusk<br><b>F</b> &nbsp; Fullscreen</p><p>The speaker switches on waves and footsteps. The radio beside the sofa plays independently.</p><p>When seated or in fullscreen, the controls fade away. Move the pointer or tap to bring them back.</p>')
+$('help').onclick=()=>panel('Take your time','<p>Drag to look around. Click or tap a clear spot on the floor to walk there. On a keyboard use WASD or the arrow keys, and hold Shift to walk faster. Scroll to zoom.</p><p>Use the arrows beside your location to jump between rooms, the beach and the neighborhood. Follow the balcony to the outside stairs. Use the joystick on touchscreens.</p><p><b>E</b> &nbsp; Sit in the nearest seat or stand<br><b>G</b> &nbsp; Sip a drink within reach<br><b>H</b> &nbsp; Smoke a nearby cigar<br><b>Y</b> &nbsp; Say hi to beach walkers from the balcony<br><b>R</b> &nbsp; Toggle the living-room jazz radio<br><b>C</b> &nbsp; Switch office chairs<br><b>T</b> &nbsp; Day or dusk<br><b>F</b> &nbsp; Fullscreen</p><p>The speaker switches on waves and footsteps. The radio beside the sofa plays independently.</p><p>When seated or in fullscreen, the controls fade away. Move the pointer or tap to bring them back.</p>')
 dialog.onclick=e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close()}}
 const key=(a,b)=>Number(keys.has(a)||keys.has(b))
 const daySky=new T.Color(0xc7ddff),nightSky=new T.Color(0xa9c4e8)
@@ -375,6 +368,7 @@ function frame(ms){
  cam.position.copy(feet);cam.position.y+=1.6
  cam.rotation.set(pitch,yaw,0,'YXZ')
  actions.tick(dt,transition?null:sitting,travel,keys.has('shift'),index===1&&!transition)
+ locals.update(dt,index===0&&!transition&&feet.z< -3.8&&feet.y>2.7,!drag&&!travel&&!dialog.open)
  blades(cam.position)
  drive(dt,cam.position)
  sea(t,dusk,renderer,cam,sun.position,sun.target.position)

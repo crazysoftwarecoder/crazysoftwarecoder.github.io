@@ -28,3 +28,4 @@ https://polyhaven.com/a/shrub_02
 world-taste-hook.js — world-taste, Prasenjit Nayak, MIT. See world-taste-LICENSE.txt and https://github.com/StarKnightt/world-taste
 jazz.mp3 — original instrumental piano trio generated with Sound, looped for the living-room radio.
 footsteps.wav — original Sound-generated sneaker Foley, edited and mixed into five variations per surface.
+Beach neighbors reuse the blog’s Microsoft Rocketbox character models and walking cycles (MIT, copyright 2020 Microsoft, ../alps/rocketbox-license.txt).
