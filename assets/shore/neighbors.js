@@ -1,6 +1,6 @@
 import * as T from '../alps/three.module.min.js'
 import * as walks from '../alps/walk.js'
-import {wildlife} from './wildlife.js?v=2'
+import {wildlife} from './wildlife.js?v=3'
 
 const {sin,cos,PI}=Math
 const {smoothstep:fade,lerp}=T.MathUtils
@@ -99,7 +99,7 @@ async function walker(scene,name,x,direction,z,speed,shadow){
  }
 }
 
-export function neighbors(scene,cam,hands){
+export function neighbors(scene,cam,hands,effects){
  const tex=document.createElement('canvas')
  tex.width=tex.height=64
  const ctx=tex.getContext('2d'),g=ctx.createRadialGradient(32,32,0,32,32,32)
@@ -112,7 +112,7 @@ export function neighbors(scene,cam,hands){
    m.rotation.x=-PI/2;m.scale.set(w,d,1);m.position.y=y;root.add(m)
    return m
  }
- const animals=wildlife(scene,shadow)
+ const animals=wildlife(scene,shadow,effects)
  const people=[]
  for(const args of [['driver',-10,1,-10.79,1.13],['rider',5,-1,-11.49,1.02]]){
    walker(scene,...args,shadow).then(p=>people.push(p)).catch(console.error)

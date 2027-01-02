@@ -56,14 +56,15 @@ function footsteps(ctx){
  return {enable,walk}
 }
 
-export function soundscape(button,icon,radio,pilot,tuner){
+export function soundscape(button,icon,radio,pilot,tuner,effects){
  let ctx,steps
  const waves=new Audio('/assets/shore/surf.mp3'),music=new Audio('/assets/shore/jazz.mp3')
  for(const a of [waves,music]){a.loop=true;a.preload='none';a.volume=0}
  function display(){
-   button.setAttribute('aria-label','Waves and footsteps')
+   effects.ambient=!waves.paused
+   button.setAttribute('aria-label','Waves, footsteps and wildlife')
    button.setAttribute('aria-pressed',String(!waves.paused))
-   button.title=(waves.paused?'Play':'Mute')+' waves and footsteps'
+   button.title=(waves.paused?'Play':'Mute')+' waves, footsteps and wildlife'
    icon.setAttribute('d',waves.paused?'M16 9l6 6m0-6-6 6':'M16 8q4 4 0 8m3-11q7 7 0 14')
    tuner.textContent=music.paused?'Radio · R':'Radio off · R'
    tuner.setAttribute('aria-pressed',String(!music.paused))

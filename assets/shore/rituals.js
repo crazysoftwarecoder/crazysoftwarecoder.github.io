@@ -1,6 +1,6 @@
 import * as T from '../alps/three.module.min.js'
 
-export function rituals(scene,cam,props,radio,pilot,soundscape,hands){
+export function rituals(scene,cam,props,radio,pilot,soundscape,hands,effects){
  const bar=document.createElement('div')
  bar.id='actions'
  document.body.append(bar)
@@ -9,7 +9,7 @@ export function rituals(scene,cam,props,radio,pilot,soundscape,hands){
    b.textContent=label;b.hidden=true;bar.append(b);return b
  }
  const drink=button('Sip · G'),smoke=button('Cigar · H'),tuner=button('Radio · R')
- const sound=soundscape(document.getElementById('surf'),document.getElementById('soundicon'),radio,pilot,tuner)
+ const sound=soundscape(document.getElementById('surf'),document.getElementById('soundicon'),radio,pilot,tuner,effects)
  const ember=new T.Mesh(new T.SphereGeometry(.012,12,8),new T.MeshBasicMaterial({color:0xff6520}))
  const mist=document.createElement('canvas')
  mist.width=mist.height=64
@@ -24,6 +24,7 @@ export function rituals(scene,cam,props,radio,pilot,soundscape,hands){
  let active,elapsed=0,near=false,reach={}
  function reset(leaving=true){
    if(active){
+     effects.gesture(null)
      active.object.position.copy(active.home)
      active.object.quaternion.identity()
      active=null
@@ -37,6 +38,7 @@ export function rituals(scene,cam,props,radio,pilot,soundscape,hands){
  function start(kind){
    if(active||!reach[kind])return
    active=reach[kind];elapsed=0
+   effects.gesture(kind==='smoke'?'cigar':'drink')
    window.gtag?.('event',kind==='drink'?'stillwater_drink':'stillwater_cigar')
    if(kind==='smoke'){
      active.object.add(ember)

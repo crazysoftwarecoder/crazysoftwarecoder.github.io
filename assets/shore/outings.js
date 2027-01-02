@@ -46,12 +46,11 @@ function ui(){
  }
  return {controls,chat,take,held}
 }
-export function outings(scene,cam,wood,keys,hands,prepare,disembark,porch){
+export function outings(scene,cam,wood,keys,hands,effects,prepare,disembark,porch){
  const {drone,pad,sticks,rotors}=quad(scene)
  const {boat,rock,oars,hull}=dinghy(scene,wood)
  const {controls,chat,take,held}=ui()
- const calls=new Audio('/assets/shore/squawk.mp3'),impact=new Audio('/assets/shore/impact.mp3')
- let muted=false,delivered=false
+ let delivered=false
  let mode='',age=0,due=readDelivery(),notice=0,zone=-1,lastCall=-10,clock=0
  let speed=0,turn=0,heading=0,pan=0,tilt=0,orderMessage=''
  const velocity=V(),goal=V(),origin=new T.Camera(),view=new T.Camera()
@@ -61,17 +60,13 @@ export function outings(scene,cam,wood,keys,hands,prepare,disembark,porch){
  function say(line,seconds=5){
    chat.textContent=line;chat.hidden=false;notice=Date.now()+seconds*1000
  }
- function play(clip){
-   if(muted)return
-   clip.currentTime=0;clip.play().catch(()=>{})
- }
  function quack(){
    if(clock-lastCall<2.4)return
    lastCall=clock
-   calls.playbackRate=.91+Math.random()*.17
-   play(calls)
+   effects.play('squawk',.62,.91+Math.random()*.17)
  }
  function state(next){
+   if(!next||next==='crash')effects.flight(null,0,0)
    mode=next;age=0
    controls.hidden=!mode
    controls.dataset.mode=mode
@@ -115,7 +110,7 @@ export function outings(scene,cam,wood,keys,hands,prepare,disembark,porch){
    disembark(onBoat)
  }
  function crash(what){
-   state('crash');play(impact)
+   state('crash');effects.play('impact',.76)
    due=Date.now()+600000;storeDelivery(due)
    orderMessage=what==='water'?'Splash!':'Drone hit the '+what+'.'
    say(orderMessage+' I ordered a new drone. Delivery in 10 minutes.',8)
@@ -178,6 +173,9 @@ export function outings(scene,cam,wood,keys,hands,prepare,disembark,porch){
    pad.rotateX(.58*lift)
    sticks[0].rotation.x=-vertical*.43;sticks[1].rotation.set(-f*.44,0,-r*.44)
    hands.pilot(pad,sticks,lift)
+   const spin=mode==='crash'?0:mode==='pickup'?smoothstep(age,.25,1.12):
+     mode==='land'?1-smoothstep(age,.78,1.61):1
+   effects.flight(p,mode==='return'?.8:Math.min(1,v.length()/6),spin)
  }
  const route=[]
  function row(dt,f,r){
@@ -250,7 +248,6 @@ export function outings(scene,cam,wood,keys,hands,prepare,disembark,porch){
    if(text&&$('telemetry').textContent!==text)$('telemetry').textContent=text
  }
  return {update,quack,hull,get active(){return !!mode},get flying(){return mode==='fly'?p:null},
-   get muted(){return muted},set muted(value){muted=value},
    key(k){
      if(!mode&&((zone===0&&k==='p')||(zone===5&&(k==='b'||k==='e'))))begin()
      else if(k==='escape'||k==='b'||k==='p')recall()

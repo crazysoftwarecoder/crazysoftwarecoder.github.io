@@ -31,3 +31,4 @@ footsteps.wav — original Sound-generated sneaker Foley, edited and mixed into 
 Beach neighbors reuse the blog’s Microsoft Rocketbox character models and walking cycles (MIT, copyright 2020 Microsoft, ../alps/rocketbox-license.txt).
 hello-driver.mp3 and hello-rider.mp3 — original spoken balcony greetings generated with Sound, edited and mixed for Stillwater.
 squawk.mp3 and impact.mp3 — bird calls and quadcopter crash effects generated with Sound.
+rotor.mp3, drink.mp3, cigar.mp3, chirps.mp3, cat.mp3 and hop.mp3 are original effects generated with Sound and edited for Stillwater.

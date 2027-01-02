@@ -5,17 +5,36 @@ import * as T from '../alps/three.module.min.js'
 // Share a gust field between the front beds, ground cover and tree crowns.
 // Weight leaf motion by height so roots and tree trunks remain still.
 const windTime={value:0}
+// The same travelling gust as the hanging lights, sampled at each plant base.
+const breeze=`
+ float seaBreeze(vec2 root){
+   float phase=windTime-root.x*.29+root.y*.12;
+   return sin(phase*1.39)+.37*sin(phase*3.8);
+ }
+`
+export function coastalLeaves(material){
+ material.customProgramCacheKey=()=>'coastal-leaves'
+ material.onBeforeCompile=shader=>{
+   shader.uniforms.windTime=windTime
+   shader.vertexShader='uniform float windTime; attribute vec4 bend;\n'+breeze+shader.vertexShader.replace('#include <begin_vertex>',`
+     #include <begin_vertex>
+     float flutter=sin(windTime*4.6+bend.w+position.y*2.);
+     float lean=seaBreeze(bend.xy)+.29*flutter;
+     transformed+=bend.z*vec3(-lean,.37*flutter,.48*lean);
+   `)
+ }
+}
 function wind(material,canopy){
  const base=material.onBeforeCompile,key=material.customProgramCacheKey()
  material.customProgramCacheKey=()=>key+(canopy?'-crown':'-ground')
  material.onBeforeCompile=function(shader,renderer){
    base.call(this,shader,renderer)
    shader.uniforms.windTime=windTime
-   shader.vertexShader='uniform float windTime;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+   shader.vertexShader='uniform float windTime;\n'+breeze+shader.vertexShader.replace('#include <project_vertex>',`
      vec3 point=(instanceMatrix*vec4(transformed,1.)).xyz;
      float gust=sin(point.x*.66+point.z*.23-windTime*1.51)+.48*sin(point.z*.93-point.x*.2-windTime*2.4);
      float flutter=sin(point.x*6.+point.z*7.8+windTime*4.9);
-     float sway=${canopy?'smoothstep(.12,.96,position.y)*(.0082*gust+.0021*flutter)':'max(0.,position.y)*(.095*gust+.044*flutter)'};
+     float sway=${canopy?'smoothstep(.04,.68,position.y)*(-.014*seaBreeze(point.xz)+.004*gust+.0021*flutter)':'max(0.,position.y)*(.095*gust+.044*flutter)'};
      transformed.x+=sway;transformed.z+=sway*.34;
      #include <project_vertex>
    `)
@@ -45,6 +64,7 @@ export function grove(scene,trees){
          normal *= faceDirection;
        `)
      }
+     wind(mat,true)
      const mesh=new T.InstancedMesh(geo,mat,instances.length)
      instances.forEach(({x,z,h,angle},i)=>{
        dummy.position.set(x,h*.488,z);dummy.rotation.set(0,angle+j*2*Math.PI/3,0)

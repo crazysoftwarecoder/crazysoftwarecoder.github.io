@@ -4,7 +4,7 @@ const {smoothstep:fade}=T.MathUtils
 
 // One instance batch for the small articulated animals. The scene graph supplies
 // the transforms; only the instanced geometry is submitted to the renderer.
-export function wildlife(scene,shadow){
+export function wildlife(scene,shadow,effects){
  const parts=[],roots=[],sphere=new T.SphereGeometry(1,16,12)
  const fleece=document.createElement('canvas')
  fleece.width=256;fleece.height=128
@@ -85,7 +85,7 @@ export function wildlife(scene,shadow){
        legs.push({leg,s,front})
      }
    }
-   let t=seed,phase=seed,angle=seed
+   let t=seed,phase=seed,angle=seed,nextCall=0,airborne=false
    return (dt,eye)=>{
      t+=dt
      const period=cat?12:5.8,u=t%period
@@ -99,6 +99,12 @@ export function wildlife(scene,shadow){
      root.position.set(x+radius*sin(angle),.011,z+radius*.77*cos(angle))
      root.rotation.y=Math.atan2(cos(angle),-.77*sin(angle))
      root.visible=eye.distanceToSquared(root.position)<1600
+     if(cat){
+       if(t>nextCall&&move<.2&&effects.nearby('cat',root.position,14,.58))nextCall=t+15+Math.random()*9
+     }else{
+       if(airborne&&hop<.05)effects.nearby('hop',root.position,9,.44)
+       airborne=hop>.05
+     }
      body.position.y=cat?.009*cos(phase*2)*move:.113*hop
      body.rotation.x=cat?0:-.17*hop*cos(u*8.8)
      shade.scale.x=.22-.06*hop

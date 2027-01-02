@@ -1,21 +1,22 @@
+import {gameEffects} from './effects.js'
 import {prepare} from './prepare.js'
 import {firstPerson} from './hands.js'
-import {outings} from './outings.js?v=3'
-import {neighbors} from './neighbors.js?v=6'
+import {outings} from './outings.js?v=4'
+import {neighbors} from './neighbors.js?v=7'
 import {installWorldTaste} from './world-taste-hook.js'
 import {fireBowl} from './embers.js'
 import {daylight} from './daylight.js'
 import {headlands} from './coast.js'
 import {traffic} from './traffic.js'
-import {gardenBeds,lawn} from './landscape.js?v=3'
-import {onLand} from './district.js?v=3'
+import {gardenBeds,lawn} from './landscape.js?v=4'
+import {onLand} from './district.js?v=4'
 import {officeX,inOffice} from './office.js'
 import {pendants} from './breeze.js'
-import {soundscape} from './surf.js?v=2'
-import {rituals} from './rituals.js?v=3'
+import {soundscape} from './surf.js?v=3'
+import {rituals} from './rituals.js?v=4'
 import {finish,porchProbe} from './finish.js?v=2'
 import * as T from '../alps/three.module.min.js'
-import {house} from './house.js?v=6'
+import {house} from './house.js?v=7'
 import {bay} from './bay.js?v=2'
 
 const $=id=>document.getElementById(id),PI=Math.PI
@@ -67,8 +68,9 @@ const blades=lawn(scene)
 const drive=traffic(scene),fire=fireBowl(scene)
 const indirect=daylight(scene)
 const hands=firstPerson(scene,cam)
-const actions=rituals(scene,cam,props,radio,pilot,soundscape,hands)
-const locals=neighbors(scene,cam,hands)
+const effects=gameEffects(cam)
+const actions=rituals(scene,cam,props,radio,pilot,soundscape,hands,effects)
+const locals=neighbors(scene,cam,hands,effects)
 let transition=null
 const deskSeats=seats.filter(s=>s.office)
 const sway=pendants(scene,anchors)
@@ -105,7 +107,7 @@ resize();addEventListener('resize',resize)
 function wake(){lastAction=performance.now();document.body.classList.remove('quiet')}
 // Keep the controls visible while a seated visitor uses a touch action.
 document.addEventListener('pointerdown',wake,true)
-const trip=outings(scene,cam,timber,keys,hands,()=>{
+const trip=outings(scene,cam,timber,keys,hands,effects,()=>{
  target=drag=null;actions.reset();wake()
 },boat=>{
  if(boat)goto(5)
@@ -319,9 +321,9 @@ function panel(title,body){
  dialog.showModal()
 }
 $('help').onclick=()=>{
- panel('Take your time','<p>Drag to look around. Click or tap a clear spot on the floor to walk there. On a keyboard use WASD or the arrow keys, and hold Shift to walk faster. Scroll to zoom.</p><p>Use the arrows beside your location to jump between rooms, the beach and the neighborhood. Follow the balcony to the outside stairs. Use the joystick on touchscreens.</p><p><b>E</b> &nbsp; Sit in the nearest seat or stand<br><b>G</b> &nbsp; Sip a drink within reach<br><b>H</b> &nbsp; Smoke a nearby cigar<br><b>Y</b> &nbsp; Greet each walker once per pass from the balcony<br><b>R</b> &nbsp; Toggle the living-room jazz radio<br><b>C</b> &nbsp; Switch office chairs<br><b>T</b> &nbsp; Day or dusk<br><b>F</b> &nbsp; Fullscreen</p><p><label><input type="checkbox" id="voices"> Spoken greetings</label><br><label><input type="checkbox" id="effectsEnabled"> Bird calls and drone impacts</label></p><p><b>P</b> &nbsp; Pick up the drone on the front porch. Fly with WASD, climb with Space, descend with Shift. A crash means a ten-minute wait for delivery.</p><p><b>B</b> &nbsp; Board at the jetty. W/S row forward or back, A/D steer. Drag to look around. Use the joystick on touchscreens. Press Escape to return from either outing.</p><p>The speaker switches on waves and footsteps. The radio beside the sofa plays independently.</p><p>When seated or in fullscreen, the controls fade away. Move the pointer or tap to bring them back.</p>')
- $('effectsEnabled').checked=!trip.muted
- $('effectsEnabled').onchange=e=>{trip.muted=!e.target.checked}
+ panel('Take your time','<p>Drag to look around. Click or tap a clear spot on the floor to walk there. On a keyboard use WASD or the arrow keys, and hold Shift to walk faster. Scroll to zoom.</p><p>Use the arrows beside your location to jump between rooms, the beach and the neighborhood. Follow the balcony to the outside stairs. Use the joystick on touchscreens.</p><p><b>E</b> &nbsp; Sit in the nearest seat or stand<br><b>G</b> &nbsp; Sip a drink within reach<br><b>H</b> &nbsp; Smoke a nearby cigar<br><b>Y</b> &nbsp; Greet each walker once per pass from the balcony<br><b>R</b> &nbsp; Toggle the living-room jazz radio<br><b>C</b> &nbsp; Switch office chairs<br><b>T</b> &nbsp; Day or dusk<br><b>F</b> &nbsp; Fullscreen</p><p><label><input type="checkbox" id="voices"> Spoken greetings</label><br><label><input type="checkbox" id="effectsEnabled"> Drone, drinks, cigar and wildlife sounds</label></p><p><b>P</b> &nbsp; Pick up the drone on the front porch. Fly with WASD, climb with Space, descend with Shift. A crash means a ten-minute wait for delivery.</p><p><b>B</b> &nbsp; Board at the jetty. W/S row forward or back, A/D steer. Drag to look around. Use the joystick on touchscreens. Press Escape to return from either outing.</p><p>The speaker switches on waves, footsteps, birdsong and yard animals. Action sounds play independently. The radio beside the sofa plays independently.</p><p>When seated or in fullscreen, the controls fade away. Move the pointer or tap to bring them back.</p>')
+ $('effectsEnabled').checked=!effects.muted
+ $('effectsEnabled').onchange=e=>{effects.muted=!e.target.checked}
  $('voices').checked=locals.voices
  $('voices').onchange=e=>{locals.voices=e.target.checked}
 }
@@ -339,7 +341,7 @@ const views={
  street:{place:11,fov:63},
  motion:{place:7,angle:1.19,tilt:-.177,fov:66,sunset:true}
 }
-export const ready=assetsReady.then(async()=>{
+export const ready=Promise.all([assetsReady,effects.ready]).then(async()=>{
  report(68,'Preparing textures')
  await prepare(renderer,scene,cam,frame,report)
  report(100,'Ready')
@@ -447,6 +449,7 @@ function frame(ms){
  actions.tick(dt,transition||trip.active?null:sitting,travel,keys.has('shift'),index===1&&!transition)
  locals.update(dt,!trip.active&&!actions.busy&&index===0&&!transition&&feet.z< -3.8&&feet.y>2.7,!drag&&!travel&&!dialog.open,trip.flying,trip.quack)
  if(sitting&&sitting===deskSeats[0]&&!transition)hands.keyboard(officeX-.48,t)
+ effects.tick()
  blades(cam.position)
  drive(dt,cam.position)
  sea(t,dusk,renderer,cam,sun.position,sun.target.position,trip.hull)

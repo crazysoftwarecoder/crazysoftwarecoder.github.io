@@ -1,5 +1,6 @@
 import {boardRack,tracks} from './beach.js'
-import {district} from './district.js?v=3'
+import {district} from './district.js?v=4'
+import {coastalLeaves} from './landscape.js?v=4'
 import {office} from './office.js'
 import * as T from '../alps/three.module.min.js'
 const {sin,cos,PI}=Math
@@ -259,18 +260,22 @@ function plant(x,y,z,s=1,wild=false){
  // Curved, ridged leaves with a raised midrib and tapered tips.
  for(let i=0;i<24;i++){
    const a=i*2.4,r=s*(.27+.59*(i/24)+rand()*.15),h=s*(1.04-.61*i/24+rand()*.22)
-   const w=s*(.061+rand()*.075),bend=rand()*.2+.17
+   const w=s*(.061+rand()*.075),curl=rand()*.2+.17
    const g=new T.PlaneGeometry(1,1,8,20),p=g.attributes.position
    for(let j=0;j<p.count;j++){
      const u=p.getX(j)*2,t=.5+p.getY(j)
      const width=w*Math.pow(sin(PI*t),.68)*(1+.052*sin(t*29+i))
      const across=width*u
      const outward=r*t**1.53
-     const rise=h*sin(t*1.82)-s*bend*t**4+width*(.25*Math.abs(u)-.18*u*u+.086*cos(u*PI*7+t*13))
+     const rise=h*sin(t*1.82)-s*curl*t**4+width*(.25*Math.abs(u)-.18*u*u+.086*cos(u*PI*7+t*13))
      p.setXYZ(j,outward*cos(a)-across*sin(a),rise,outward*sin(a)+across*cos(a))
    }
    g.computeVertexNormals()
    const m=mat(tint(i%3?0x427640:0x839738,.49+rand()*.82));m.side=T.DoubleSide
+   // UV height is distance along a leaf even where its tip curves down.
+   const bend=new T.BufferAttribute(new Float32Array(p.count*4),4)
+   for(let j=0;j<p.count;j++)bend.setXYZW(j,x,z,.095*s*g.attributes.uv.getY(j)**2,a)
+   g.setAttribute('bend',bend)
    put(g,m,x,y+s*(wild?0:.54),z)
  }
  shade(x,y,z,s,s)
@@ -296,6 +301,12 @@ function palm(x,z,h,lean){
    }
   }
   const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(points,3));geo.computeVertexNormals()
+  const bend=new T.BufferAttribute(new Float32Array(points.length/3*4),4)
+  for(let j=0;j<bend.count;j++){
+    const reach=Math.hypot(points[3*j]-X,points[3*j+2]-Z)
+    bend.setXYZW(j,X,Z,.021*reach*reach,a)
+  }
+  geo.setAttribute('bend',bend)
   put(geo,c,0,0,0)
  }
  for(let i=0;i<6;i++)orb(X+.22*cos(i),Y-.26,Z+.22*sin(i),.15,.23,.15,mat(0x796127))
@@ -622,7 +633,7 @@ root.updateMatrixWorld()
 const buckets=new Map()
 root.traverse(o=>{
  if(!o.isMesh||o.material.transparent)return
- const m=o.material,k=[m.type,m.roughnessMap?.uuid,m.map?.uuid,m.normalMap?.uuid,m.side,m.roughness,m.metalness].join(':')
+ const m=o.material,k=[m.type,m.roughnessMap?.uuid,m.map?.uuid,m.normalMap?.uuid,m.side,m.roughness,m.metalness,o.geometry.hasAttribute('bend')].join(':')
  if(!buckets.has(k))buckets.set(k,{m,list:[]})
  buckets.get(k).list.push(o)
 })
@@ -630,9 +641,11 @@ for(const {m,list} of buckets.values()){
  const count=list.reduce((n,o)=>n+o.geometry.attributes.position.count,0)
  const attr={},ix=[]
  for(const [name,n] of Object.entries({position:3,normal:3,color:3,uv:2}))attr[name]=new T.BufferAttribute(new Float32Array(n*count),n)
+ if(list[0].geometry.hasAttribute('bend'))attr.bend=new T.BufferAttribute(new Float32Array(4*count),4)
  let offset=0
  for(const o of list){
   const g=o.geometry.clone().applyMatrix4(o.matrixWorld),c=o.material.color
+  if(attr.bend)attr.bend.array.set(g.attributes.bend.array,offset*4)
   for(const key of ['position','normal','uv'])if(g.attributes[key])attr[key].array.set(g.attributes[key].array,offset*attr[key].itemSize)
   for(let i=0;i<g.attributes.position.count;i++){
     const wet=o.material===shoreSand?1-.46*T.MathUtils.smoothstep(-g.attributes.position.getZ(i),14,16.6):1
@@ -653,6 +666,7 @@ for(const {m,list} of buckets.values()){
  for(const key in attr)geo.setAttribute(key,attr[key])
  geo.setIndex(ix)
  const mm=m.clone();mm.color.set(0xffffff);mm.vertexColors=true
+ if(attr.bend)coastalLeaves(mm)
  if(m===shoreSand){
    mm.onBeforeCompile=shader=>{
      const field='varying vec3 beachPoint;\n'
