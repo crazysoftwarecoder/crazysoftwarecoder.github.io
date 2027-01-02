@@ -146,7 +146,7 @@ export function wildlife(scene,shadow){
  }
  batch.count=parts.length
  let time=0
- return (dt,eye)=>{
+ return (dt,eye,drone,quack)=>{
    time+=dt
    pets.forEach(p=>p(dt,eye))
    gulls.forEach(({root,wings},i)=>{
@@ -154,7 +154,24 @@ export function wildlife(scene,shadow){
      root.position.set(r*sin(a),6.9+i*.46+1.54*sin(a*2+i),-28+15*cos(a))
      root.rotation.y=Math.atan2(r*cos(a),-15*sin(a))+(i<5?0:PI)
      root.rotation.z=.22*sin(a+i)
-     const beat=.12+.56*sin(time*10+i)*fade(sin(time*1.8+i*3),.05,.87)
+     const bird=gulls[i]
+     if(drone&&root.position.distanceTo(drone)<5.3&&time>=(bird.ready||0)){
+       bird.ready=time+7
+       bird.escape=root.position.clone().sub(drone)
+       bird.escape.y=2.4
+       bird.escape.normalize()
+       quack()
+     }
+     const elapsed=time-(bird.ready-7)
+     const fleeing=elapsed<5.5
+     if(fleeing){
+       const k=fade(elapsed,0,1.34)*(1-fade(elapsed,1.6,5.5))
+       root.position.addScaledVector(bird.escape,9*k)
+       root.rotation.z+=.55*k
+       const angle=Math.atan2(bird.escape.x,bird.escape.z)-root.rotation.y
+       root.rotation.y+=Math.atan2(sin(angle),cos(angle))*k
+     }
+     const beat=fleeing?.21+.72*sin(time*17+i):.12+.56*sin(time*10+i)*fade(sin(time*1.8+i*3),.05,.87)
      wings[0].rotation.z=-beat;wings[1].rotation.z=beat
    })
    for(const {root} of gulls)root.updateMatrixWorld()

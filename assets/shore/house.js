@@ -528,8 +528,8 @@ for(let i=0;i<6;i++)orb(4.56+rand()*.34,H+1.07,3.23+rand()*.25,.094,.094,.094,ma
 function cafe(x,y,z){
  cyl(x,y+.83,z,.77,.09,rail);cyl(x,y+.44,z,.114,.78,timber)
  for(let i of [-1,1]){
-  seats.push({x:x+i*1.07,y:y+1.29,z,a:i*PI/2,porch:true})
-  cyl(x+i*1.07,y+.5,z,.33,.1,teal)
+  if(i>0)seats.push({x:x+i*1.07,y:y+1.29,z,a:i*PI/2,porch:true})
+  cyl(x+i*1.07,y+.5,z,.33,.1,i<0?mat(0x152123):teal)
   for(let j of [-1,1])for(let k of [-1,1])box(x+i*1.07+j*.17,y+.25,z+k*.17,.068,.5,.068,rail)
  }
  block(x,z,2.66,1.53,y>1);drinks(x,y+.88,z)
@@ -578,15 +578,6 @@ for(let x of [-1.63,-5.09]){
  orb(x,H+1.89,z-.03,.248,.248,.017,rust)
 }
 
-// Dinghy with planked gunwales and seats.
-orb(2.73,-1.32,-20,1.03,.37,2.5,teal)
-for(let i=0;i<28;i++){
- const a=i*PI/14,b=(i+1)*PI/14
- const x=2.73+.9*cos(a),z=-20+2.36*sin(a),X=2.73+.9*cos(b),Z=-20+2.36*sin(b)
- box((x+X)/2,-1.07,(z+Z)/2,Math.hypot(X-x,Z-z)+.025,.55,.16,cream,Math.atan2(z-Z,X-x))
- rod([x,-.79,z],[X,-.79,Z],.062,teal)
-}
-for(let i of [-1,0,1])box(2.73,-.89,-20+i*1.03,1.78,.087,.25,timber)
 office({H,box,round,cyl,rod,orb,put,shade,block,siding,mat,root,teak,trim,rail,timber,roofing,inside,cream,steel,brass,teal,rust,pine,clothNormal,plant,lamp,journal,seats})
 // A pair of teak chairs face the fire bowl. Each has a slung back,
  // upholstered seat, piping and woven side panels.
@@ -676,5 +667,5 @@ for(const {m,list} of buckets.values()){
  }
  const mesh=new T.Mesh(geo,mm);mesh.castShadow=mesh.receiveShadow=!mm.isMeshBasicMaterial;scene.add(mesh)
 }
-return {props,radio,pilot,solid,seats,lights,fans,anchors,neighborhood}
+return {timber,props,radio,pilot,solid,seats,lights,fans,anchors,neighborhood}
 }

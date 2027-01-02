@@ -1,6 +1,6 @@
 import * as T from '../alps/three.module.min.js'
 import * as walks from '../alps/walk.js'
-import {wildlife} from './wildlife.js'
+import {wildlife} from './wildlife.js?v=2'
 
 const {sin,cos,PI}=Math
 const {smoothstep:fade,lerp}=T.MathUtils
@@ -169,11 +169,11 @@ export function neighbors(scene,cam){
  return {greet,
    get voices(){return voices},
    set voices(enabled){voices=enabled;if(!enabled)stopVoice()},
-   update(dt,porch,allowLook=true){
+   update(dt,porch,allowLook=true,drone,quack){
    age+=dt
    onPorch=porch
    for(const p of people)p.update(dt,cam.position)
-   animals(dt,cam.position)
+   animals(dt,cam.position,drone,quack)
    if(!porch||!allowLook||age>3.24)focus=null
    if(!porch)age=4
    if(playing&&(age>=3.25||playing.ended))stopVoice()

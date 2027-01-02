@@ -76,3 +76,35 @@ header,footer,#stick,#actions{transition:opacity .55s}
 }
 @media(max-width:440px){#home b,.rest footer:has(#swap:not([hidden])) a{display:none}}
 @media(max-width:355px){.where{gap:0}.where button{width:27px}footer a{padding:0 5px}#actions button{padding:0 6px}}
+
+/* Equipment and short trips */
+#actions #take,#recall{background:var(--teal);color:white}
+#outing[hidden],.clean #outing,.piloting :is(footer,#actions,#home){display:none}
+.piloting header{justify-content:flex-end}
+#outing{position:fixed;inset:0;pointer-events:none}
+#outing button{pointer-events:auto;touch-action:none;box-shadow:var(--shadow);border-radius:10px}
+#telemetry,#dispatch{position:fixed;left:2.5%;top:22px;box-shadow:var(--shadow);padding:13px 16px;background:var(--ink);border-radius:10px;font-weight:600;font-variant-numeric:tabular-nums}
+#telemetry:after{display:block;font-weight:400;font-size:12px;margin-top:5px;color:#f5d9ac;content:"WASD fly  ·  Space climb  ·  Shift descend"}
+.rowing #telemetry:after{content:"W/S row  ·  A/D steer  ·  Drag to look"}
+#dispatch{top:108px;max-width:min(320px,90vw);line-height:1.5;border-left:4px solid #ffbd85;pointer-events:none}
+#lift,#recall{position:absolute;right:2.5%;bottom:24px}
+#lift{display:flex;gap:8px;bottom:80px}
+#lift button{font-size:22px;background:var(--paper);color:var(--ink);height:46px;width:50px}
+#lift button:active{background:var(--rust);color:white}
+.rowing #lift{display:none}
+@media(pointer:coarse){
+ #telemetry:after{content:"Joystick to fly  ·  Arrows for height"}
+ .rowing #telemetry:after{content:"Joystick to row  ·  Drag to look"}
+}
+@media(max-width:610px){
+ #telemetry{top:76px;font-size:12px;padding:9px 12px}
+ #dispatch{top:140px}
+ #actions{max-width:98vw;flex-wrap:wrap;justify-content:center;width:max-content}
+}
+#outing:not([data-mode=fly]) #lift,#outing:not([data-mode=fly],[data-mode=row]) #telemetry:after{display:none}
+#outing.distant[data-mode=fly]:before{
+ content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+ width:26px;height:26px;border:1px dashed #fff9;border-radius:50%;filter:drop-shadow(0 1px 1px #10282d)
+}
+#dispatch button{pointer-events:auto;margin-top:10px;height:33px;color:var(--ink);background:var(--paper)}
+.piloting #dispatch button{display:none}

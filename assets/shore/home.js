@@ -1,4 +1,5 @@
-import {neighbors} from './neighbors.js?v=3'
+import {outings} from './outings.js'
+import {neighbors} from './neighbors.js?v=4'
 import {installWorldTaste} from './world-taste-hook.js'
 import {fireBowl} from './embers.js'
 import {daylight} from './daylight.js'
@@ -12,7 +13,7 @@ import {soundscape} from './surf.js?v=2'
 import {rituals} from './rituals.js?v=2'
 import {finish,porchProbe} from './finish.js'
 import * as T from '../alps/three.module.min.js'
-import {house} from './house.js?v=3'
+import {house} from './house.js?v=4'
 import {bay} from './bay.js'
 
 const $=id=>document.getElementById(id),PI=Math.PI
@@ -32,7 +33,7 @@ Object.assign(sun.shadow.camera,{left:-18,right:18,bottom:-18,top:18,near:.25,fa
 sun.shadow.mapSize.set(4096,4096);sun.shadow.normalBias=.008;sun.shadow.bias=-.0002
 const sea=bay(scene)
 const composite=finish(renderer,cam)
-const {radio,pilot,props,solid,lights,seats,fans,anchors,neighborhood}=house(scene)
+const {timber,radio,pilot,props,solid,lights,seats,fans,anchors,neighborhood}=house(scene)
 gardenBeds(scene,renderer).catch(e=>console.warn('Garden assets unavailable',e))
 headlands(scene)
 const blades=lawn(scene)
@@ -50,7 +51,7 @@ const locations=[
  ['Bedroom',-3.12,3.4,-.64,.56,-.105],
  ['Carport',-4.09,0,5.93,-.24,-.186],
  ['Beach lounge',2.32,0,-5.52,-.67,-.16],
- ['Jetty',-.41,0,-22.3,-.54,-.348],
+ ['Jetty',.81,0,-20.86,-1.99,-.82],
  ['Shoreline',13.82,0,-11.42,2.265,.224],
  ['Beach surf',-.63,0,-17.84,1.19,-.177],
  ['Ocean office',officeX+1.86,3.4,.44,.531,-.225],
@@ -76,7 +77,14 @@ resize();addEventListener('resize',resize)
 function wake(){lastAction=performance.now();document.body.classList.remove('quiet')}
 // Keep the controls visible while a seated visitor uses a touch action.
 document.addEventListener('pointerdown',wake,true)
+const trip=outings(scene,cam,timber,keys,()=>{
+ target=drag=null;actions.reset();wake()
+},boat=>{
+ if(boat)goto(5)
+ wake()
+},()=>goto(0))
 function goto(i){
+ if(trip.active)return
  index=(i+locations.length)%locations.length
  const [name,x,y,z,a,p]=locations[index]
  transition=null;actions.reset()
@@ -166,6 +174,7 @@ function takeChair(s){
  sitting=s
 }
 function sit(){
+ if(trip.active)return
  if(index===flight){goto(9);return}
  if(transition)return
  if(sitting)stand()
@@ -197,7 +206,7 @@ function point(e){
  if(index===flight)return
  const ray=new T.Raycaster(),v=new T.Vector3()
  ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam)
- if(transition||actions.hit(ray.ray))return
+ if(transition||trip.hit(ray)||actions.hit(ray.ray))return
  if(!sitting&&heading()===8){
   for(const seat of deskSeats){
    const bounds=new T.Box3(new T.Vector3(seat.x-.404,3.43,seat.z-.36),new T.Vector3(seat.x+.404,4.93,seat.z+.43))
@@ -216,6 +225,10 @@ canvas.onpointerdown=e=>{
 }
 canvas.onpointermove=e=>{
  wake();if(!drag||drag.id!==e.pointerId)return
+ if(trip.active){
+   trip.look(e.clientX-drag.x,e.clientY-drag.y)
+   drag.x=e.clientX;drag.y=e.clientY;drag.far=true;return
+ }
  const dx=e.clientX-drag.x,dy=e.clientY-drag.y
  if(Math.hypot(dx,dy)>4)drag.far=true
  if(index===flight)flightOffset+=drag.a-dx*.004-yaw
@@ -223,8 +236,8 @@ canvas.onpointermove=e=>{
 }
 canvas.onpointerup=e=>{if(drag?.id===e.pointerId&&!drag.far)point(e);drag=null}
 canvas.onpointercancel=()=>drag=null
-canvas.onwheel=e=>{cam.fov=clamp(cam.fov+e.deltaY*.024,33,87);cam.updateProjectionMatrix();wake()}
-$('stick').onpointerdown=e=>{$('stick').setPointerCapture(e.pointerId);stand();target=null}
+canvas.onwheel=e=>{if(trip.active)return;cam.fov=clamp(cam.fov+e.deltaY*.024,33,87);cam.updateProjectionMatrix();wake()}
+$('stick').onpointerdown=e=>{$('stick').setPointerCapture(e.pointerId);if(!trip.active)stand();target=null}
 $('stick').onpointermove=e=>{
  const s=$('stick');if(!s.hasPointerCapture(e.pointerId))return
  const r=s.getBoundingClientRect()
@@ -246,6 +259,11 @@ document.onfullscreenchange=()=>{document.body.classList.toggle('immersive',!!do
 document.onkeydown=e=>{
  if(dialog.open||e.metaKey||e.ctrlKey||e.altKey)return
  const k=e.key.toLowerCase()
+ if(!e.repeat)trip.key(k)
+ if(trip.active&&!['f','t','?'].includes(k)){
+   if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault()
+   keys.add(k);wake();return
+ }
  if(!e.repeat){
   actions.key(k)
   if(k==='y')locals.greet()
@@ -273,7 +291,9 @@ function panel(title,body){
  dialog.showModal()
 }
 $('help').onclick=()=>{
- panel('Take your time','<p>Drag to look around. Click or tap a clear spot on the floor to walk there. On a keyboard use WASD or the arrow keys, and hold Shift to walk faster. Scroll to zoom.</p><p>Use the arrows beside your location to jump between rooms, the beach and the neighborhood. Follow the balcony to the outside stairs. Use the joystick on touchscreens.</p><p><b>E</b> &nbsp; Sit in the nearest seat or stand<br><b>G</b> &nbsp; Sip a drink within reach<br><b>H</b> &nbsp; Smoke a nearby cigar<br><b>Y</b> &nbsp; Greet each walker once per pass from the balcony<br><b>R</b> &nbsp; Toggle the living-room jazz radio<br><b>C</b> &nbsp; Switch office chairs<br><b>T</b> &nbsp; Day or dusk<br><b>F</b> &nbsp; Fullscreen</p><p><label><input type="checkbox" id="voices"> Spoken greetings</label></p><p>The speaker switches on waves and footsteps. The radio beside the sofa plays independently.</p><p>When seated or in fullscreen, the controls fade away. Move the pointer or tap to bring them back.</p>')
+ panel('Take your time','<p>Drag to look around. Click or tap a clear spot on the floor to walk there. On a keyboard use WASD or the arrow keys, and hold Shift to walk faster. Scroll to zoom.</p><p>Use the arrows beside your location to jump between rooms, the beach and the neighborhood. Follow the balcony to the outside stairs. Use the joystick on touchscreens.</p><p><b>E</b> &nbsp; Sit in the nearest seat or stand<br><b>G</b> &nbsp; Sip a drink within reach<br><b>H</b> &nbsp; Smoke a nearby cigar<br><b>Y</b> &nbsp; Greet each walker once per pass from the balcony<br><b>R</b> &nbsp; Toggle the living-room jazz radio<br><b>C</b> &nbsp; Switch office chairs<br><b>T</b> &nbsp; Day or dusk<br><b>F</b> &nbsp; Fullscreen</p><p><label><input type="checkbox" id="voices"> Spoken greetings</label><br><label><input type="checkbox" id="effectsEnabled"> Bird calls and drone impacts</label></p><p><b>P</b> &nbsp; Pick up the drone on the front porch. Fly with WASD, climb with Space, descend with Shift. A crash means a ten-minute wait for delivery.</p><p><b>B</b> &nbsp; Board at the jetty. W/S row forward or back, A/D steer. Drag to look around. Use the joystick on touchscreens. Press Escape to return from either outing.</p><p>The speaker switches on waves and footsteps. The radio beside the sofa plays independently.</p><p>When seated or in fullscreen, the controls fade away. Move the pointer or tap to bring them back.</p>')
+ $('effectsEnabled').checked=!trip.muted
+ $('effectsEnabled').onchange=e=>{trip.muted=!e.target.checked}
  $('voices').checked=locals.voices
  $('voices').onchange=e=>{locals.voices=e.target.checked}
 }
@@ -311,7 +331,7 @@ installWorldTaste({
 let started=false
 function firstInput(e){
  if(!epoch||started||!e.isTrusted||e.target.closest?.('a,dialog,#help'))return
- if(e.type==='keydown'&&(e.metaKey||e.ctrlKey||e.altKey||!['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','e','t','r','y','enter',' '].includes(e.key.toLowerCase())))return
+ if(e.type==='keydown'&&(e.metaKey||e.ctrlKey||e.altKey||!['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','e','t','r','y','p','b','enter',' '].includes(e.key.toLowerCase())))return
  started=true
  for(const type of ['pointerdown','keydown','wheel'])document.removeEventListener(type,firstInput,true)
  window.gtag?.('event','stillwater_start')
@@ -366,7 +386,7 @@ function frame(ms){
  }
  advance(dt)
  let travel=0
- if(dist>0&&!sitting&&!transition){
+ if(!trip.active&&dist>0&&!sitting&&!transition){
   const oldX=feet.x,oldZ=feet.z
   let k=speed/(target?dist:Math.max(1,dist))
   const moved=move(dx*k,0),movedZ=move(0,dz*k)
@@ -380,12 +400,13 @@ function frame(ms){
  if($('sit').textContent!==label)$('sit').textContent=label
  swap.hidden=!sitting?.office
  document.body.classList.toggle('rest',!!sitting)
- if(ms-lastAction>3200&&!dialog.open)document.body.classList.add('quiet')
+ if(!trip.active&&ms-lastAction>3200&&!dialog.open)document.body.classList.add('quiet')
  if(ms>8500)$('hint').style.opacity=0
  cam.position.copy(feet);cam.position.y+=1.6
  cam.rotation.set(pitch,yaw,0,'YXZ')
- actions.tick(dt,transition?null:sitting,travel,keys.has('shift'),index===1&&!transition)
- locals.update(dt,index===0&&!transition&&feet.z< -3.8&&feet.y>2.7,!drag&&!travel&&!dialog.open)
+ trip.update(dt,t,index,!transition&&!dialog.open&&feet.z< -3.8,clamp(f,-1,1),clamp(r,-1,1))
+ actions.tick(dt,transition||trip.active?null:sitting,travel,keys.has('shift'),index===1&&!transition)
+ locals.update(dt,!trip.active&&index===0&&!transition&&feet.z< -3.8&&feet.y>2.7,!drag&&!travel&&!dialog.open,trip.flying,trip.quack)
  blades(cam.position)
  drive(dt,cam.position)
  sea(t,dusk,renderer,cam,sun.position,sun.target.position)
